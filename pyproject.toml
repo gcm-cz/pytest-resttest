@@ -1,0 +1,103 @@
+[project]
+name = "pytest-resttest"
+version = "0.1.0"
+description = ""
+authors = [
+    {name = "michal.kuchta",email = "michal.kuchta@firma.seznam.cz"}
+]
+readme = "README.md"
+requires-python = ">=3.13,<4.0.0"
+dependencies = [
+    "pydantic (>=2.11.7,<3.0.0)",
+    "gcm-asyncdb (>=2.1.7,<3.0.0)",
+    "jinja2 (>=3.1.6,<4.0.0)",
+    "httpx (>=0.28.1,<0.29.0)",
+    "termcolor (>=3.1.0,<4.0.0)",
+    "ruamel-yaml (>=0.18.14,<0.19.0)",
+    "assertpy (>=1.1,<2.0)",
+    "isodate (>=0.7.2,<0.8.0)",
+    "asgi-lifespan (>=2.1.0,<3.0.0)",
+]
+
+[project.entry-points.pytest11]
+myproject = "pytest_resttest.pytest_hooks"
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.poetry.group.dev.dependencies]
+types-jinja2 = "^2.11.9"
+types-assertpy = "^1.1.0.20250502"
+pytest = "^8.4.1"
+mypy = "^1.16.1"
+ruff = "^0.12.2"
+pylint = "^3.3.7"
+fastapi = "^0.115.14"
+pytest-asyncio = "^1.0.0"
+
+
+[tool.pylint.'MESSAGES CONTROL']
+max-line-length = 130
+max-args = 8
+max-positional-arguments = 8
+disable = [
+    "missing-module-docstring",
+    "too-few-public-methods",
+    "duplicate-code",
+]
+enable = [
+    "useless-suppression"
+]
+load-plugins = [
+    "pylint.extensions.no_self_use",
+]
+
+[tool.mypy]
+# more informative output
+pretty = true
+show_error_codes = true
+show_error_context = true
+
+# stricter rules
+warn_redundant_casts = true
+warn_unreachable = true
+warn_unused_ignores = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+disallow_any_generics = true
+check_untyped_defs = true
+
+# relaxing rules
+strict_optional = false
+follow_imports = "silent"
+disable_error_code = [
+    "import-untyped",
+]
+
+
+[tool.ruff]
+line-length = 130
+
+[tool.ruff.lint]
+# see https://docs.astral.sh/ruff/rules/ for more information about what checks each option adds
+select = [
+    "F",     # pyflakes
+    "E",     # pycodestyle (former pep8) error
+    "W",     # pycodestyle (former pep8) warning
+    "I",     # isort
+    "N",     # pep8-naming
+    "RUF",   # RUFF's own rules
+    "B",     # flake8-bugbear
+    "S",     # flake8-bandit
+    "A",     # flake8-builtins
+    "ASYNC", # flake8-async
+    "DTZ",   # flake8-datetimez
+    "YTT",   # flake8-annotations
+    "C4",    # flake8-comprehension
+    "G",     # flake8-logging-format
+]
+ignore = [
+    "N818",  # https://docs.astral.sh/ruff/rules/error-suffix-on-exception-name/
+    "S608",  # https://docs.astral.sh/ruff/rules/hardcoded-sql-expression/
+]

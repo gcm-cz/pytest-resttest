@@ -1,0 +1,100 @@
+
+
+from datetime import date, datetime, time, timedelta, timezone
+
+import pytest
+from assertpy import assert_that
+
+from pytest_resttest.jinja.env import JINJA_ENV
+from pytest_resttest.lib.stored_result import ItemNotStoredError, StoredResult
+
+
+@pytest.mark.parametrize(
+    ("template", "context", "expected_rendered"),
+    (
+        # --- Global functions ---
+        (
+            "{{ datetime(year=2000, month=3, day=8, hour=2, minute=16, second=33) }}",
+            {},
+            datetime(year=2000, month=3, day=8, hour=2, minute=16, second=33),
+        ),
+        ("{{ date(year=2000, month=3, day=8) }}", {}, date(year=2000, month=3, day=8)),
+        (
+            "{{ time(hour=2, minute=16, second=33) }}",
+            {},
+            time(hour=2, minute=16, second=33),
+        ),
+        (
+            "{{ timedelta(hours=3, seconds=11.5) }}",
+            {},
+            timedelta(hours=3, seconds=11.5),
+        ),
+        # --- Filters ---
+        (
+            "{{ '2000-03-08T02:16:33Z' | datetime }}",
+            {},
+            datetime(
+                year=2000,
+                month=3,
+                day=8,
+                hour=2,
+                minute=16,
+                second=33,
+                tzinfo=timezone.utc,
+            ),
+        ),
+        ("{{ '2000-03-08' | date }}", {}, date(year=2000, month=3, day=8)),
+        ("{{ '02:16:33' | time }}", {}, time(hour=2, minute=16, second=33)),
+        ("{{ 'PT3H11.5S' | timedelta }}", {}, timedelta(hours=3, seconds=11.5)),
+        ("{{ 'abc' | regex_match('a.*') }}", {}, True),
+        ("{{ 'abc' | regex_match('d.*') }}", {}, False),
+        ("{{ 'abc' | regex_search('b') }}", {}, True),
+        ("{{ 'abc' | regex_search('d') }}", {}, False),
+        # --- Tests ---
+        ("{{ 'abc' is datetime }}", {}, False),
+        ("{{ '2000-03-08T02:16:33Z' | datetime is datetime }}", {}, True),
+        ("{{ 'abc' is date }}", {}, False),
+        ("{{ '2000-03-08' | date is date }}", {}, True),
+        ("{{ 'abc' is time }}", {}, False),
+        ("{{ '02:16:33' | time is time }}", {}, True),
+        ("{{ 'abc' is timedelta }}", {}, False),
+        ("{{ 'PT3H11.5S' | timedelta is timedelta }}", {}, True),
+        (
+            "{{ (datetime.now(tz=timezone.utc) - timedelta(days=1)) is in_last(days=1, seconds=5) }}",
+            {},
+            True,
+        ),
+        # --- Not escaping ---
+        (
+            "{{ '<script>alert(\"XSS\")</script>' }}",
+            {},
+            '<script>alert("XSS")</script>',
+        ),
+        ("<>&", {}, "<>&"),
+        ("{{ '<>&' }}", {}, "<>&"),
+    ),
+)
+def test_jinja_environment(template, context, expected_rendered):
+    """
+    Test that the Jinja environment is correctly set up and can render templates.
+    """
+    assert_that(JINJA_ENV.from_string(template).render(**context)).is_equal_to(
+        expected_rendered
+    )
+
+
+def test_jinja_store():
+    store = StoredResult()
+    assert_that(
+        JINJA_ENV.from_string("{{ '123' | int | store('my_var') }}").render(
+            storedResult=store
+        )
+    ).is_equal_to(123)
+    assert_that(
+        JINJA_ENV.from_string("{{ storedResult.my_var }}").render(storedResult=store)
+    ).is_equal_to(123)
+
+    with pytest.raises(ItemNotStoredError):
+        JINJA_ENV.from_string("{{ storedResult.non_existent }}").render(
+            storedResult=store
+        )
