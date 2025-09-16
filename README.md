@@ -38,7 +38,7 @@ Basic structure:
 name: Test suite name
 defaults: Optional default values common for all tests
 fixtures: Optional fixtures applied to the test suite
-includes: Optional list of other test suites to include in this suite
+include: Optional list of other test suites to include in this suite
 tests: List of test cases.
 ```
 
@@ -180,7 +180,7 @@ fixtures:
       param2: 42
 ```
 
-### `includes`
+### `include`
 
 The test suite can include other YAML test suites, which are then merged with the specification of the suite. This allows to have
 unified setup for a group of test suites, or to reuse common test cases across multiple suites.
@@ -189,7 +189,7 @@ unified setup for a group of test suites, or to reuse common test cases across m
 # test_my_suite.yaml
 name: My test suite
 
-includes:
+include:
   - setup.yaml
   - cleanup.yaml
 
@@ -260,7 +260,7 @@ tests:
     response: "Response for endpoint 1"
 ```
 
-### `includes:file`
+### `include:file`
 
 A file name to include. The path is relative to the file where the include is defined. Symlinks are resolved.
 
