@@ -7,11 +7,12 @@ from types import TracebackType
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, Self, TypeVar, cast, overload
 
 from pydantic import BeforeValidator, Field, SerializeAsAny, field_validator, model_validator
-from ruamel.yaml import YAML
 
 from pytest_resttest.lib.indent import indent
 from pytest_resttest.lib.stored_result import StoredResult
+from pytest_resttest.lib.yaml import YAML
 from pytest_resttest.models.base import BaseModel
+from pytest_resttest.models.exceptions import SuiteLoadError
 from pytest_resttest.models.fixture import (
     Fixture,
     FixtureParamsT_contra,
@@ -149,17 +150,20 @@ class PartialSuite(BaseModel):
         :raises Exception: When the suite cannot be loaded or validated.
         """
 
-        if suite_class is None:
-            suite_class = Suite
-
-        current_cwd = os.getcwd()
-        os.chdir(os.path.dirname(filename))
         try:
-            with open(filename, "r", encoding="utf-8") as f:
-                data = YAML(typ="rt").load(f)
-                return suite_class.model_validate(data)
-        finally:
-            os.chdir(current_cwd)
+            if suite_class is None:
+                suite_class = Suite
+
+            current_cwd = os.getcwd()
+            os.chdir(os.path.dirname(filename))
+            try:
+                with open(filename, "r", encoding="utf-8") as f:
+                    data = YAML().load(f)
+                    return suite_class.model_validate(data)
+            finally:
+                os.chdir(current_cwd)
+        except Exception as exc:
+            raise SuiteLoadError(f"While loading {filename}:\n{exc!s}") from None
 
     def _merge_suite(self, to_be_merged: PartialSuite) -> None:
         # Merge the included suite into the current suite.

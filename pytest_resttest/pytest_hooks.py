@@ -11,7 +11,7 @@ from _pytest._code.code import ExceptionInfo, TerminalRepr, TracebackStyle
 from pydantic import ValidationError
 
 from pytest_resttest.models import Suite
-from pytest_resttest.models.exceptions import RestAssertionError, SuiteLoadError
+from pytest_resttest.models.exceptions import RestAssertionError, SuiteLoadError, TestMalformed
 from pytest_resttest.models.test_types.base import BaseTest
 
 
@@ -32,10 +32,7 @@ class YamlFile(pytest.File):
         Collect YAML files.
         """
 
-        try:
-            self.rest_suite = Suite.load_suite_from_file(str(self.path))
-        except ValidationError as exc:
-            raise SuiteLoadError(f"While loading {self.path}:\n{exc!s}") from None
+        self.rest_suite = Suite.load_suite_from_file(str(self.path))
 
         for spec in self.rest_suite.tests:
             yield YamlTest.from_parent(
@@ -112,6 +109,9 @@ class YamlTest(pytest.Item):
         """
 
         if isinstance(excinfo.value, RestAssertionError):
+            return str(excinfo.value)
+
+        if isinstance(excinfo.value, TestMalformed):
             return str(excinfo.value)
 
         return super().repr_failure(excinfo)

@@ -72,9 +72,11 @@ from pytest_resttest.lib.stored_result import ItemNotStoredError, StoredResult
         ),
         ("<>&", {}, "<>&"),
         ("{{ '<>&' }}", {}, "<>&"),
+        ("{{ 'a=b&c=d&a=e' | qs }}", {}, {"a": ["b", "e"], "c": ["d"]}),
+        ("{{ ('a=b&c=d&a=e' | qs).a }}", {}, ["b", "e"]),
     ),
 )
-def test_jinja_environment(template, context, expected_rendered):
+def test_jinja_environment(template, context, expected_rendered) -> None:
     """
     Test that the Jinja environment is correctly set up and can render templates.
     """
@@ -83,7 +85,7 @@ def test_jinja_environment(template, context, expected_rendered):
     )
 
 
-def test_jinja_store():
+def test_jinja_store() -> None:
     store = StoredResult()
     assert_that(
         JINJA_ENV.from_string("{{ '123' | int | store('my_var') }}").render(

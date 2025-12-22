@@ -33,17 +33,57 @@ def evaluate_jinja(template: str, context: dict[str, Any] | None = None) -> Any:
 def evaluate_jinja_recursive(
     template: str | dict[str, Any] | list[Any] | Any,
     context: dict[str, Any] | None = None,
+    loc: list[str | int] = None
 ) -> Any:
     """
     Recursively evaluate Jinja templates in a string, dict, or list.
     """
+
+    from ..models.exceptions import TestMalformed, JinjaEvaluateError, TestConfigError
+
+    if not loc:
+        loc = []
+
     if isinstance(template, str):
-        return evaluate_jinja(template, context)
+        try:
+            return evaluate_jinja(template, context)
+        except Exception as exc:
+            raise TestMalformed([
+                JinjaEvaluateError(
+                    loc=loc,
+                    msg=str(exc),
+                    input=template
+                )
+            ])
 
     if isinstance(template, dict):
-        return {k: evaluate_jinja_recursive(v, context) for k, v in template.items()}
+        out = {}
+        errors: list[TestConfigError] = []
+
+        for k, v in template.items():
+            try:
+                out[k] = evaluate_jinja_recursive(v, context, [*loc, k])
+            except TestMalformed as exc:
+                errors.extend(exc.errors)
+
+        if errors:
+            raise TestMalformed(errors)
+
+        return out
 
     if isinstance(template, list):
-        return [evaluate_jinja_recursive(item, context) for item in template]
+        out = []
+        errors: list[TestConfigError] = []
+
+        for idx, item in enumerate(template):
+            try:
+                out.append(evaluate_jinja_recursive(item, context, [*loc, idx]))
+            except TestMalformed as exc:
+                errors.extend(exc.errors)
+
+        if errors:
+            raise TestMalformed(errors)
+
+        return out
 
     return template

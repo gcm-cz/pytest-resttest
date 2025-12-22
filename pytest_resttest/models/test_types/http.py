@@ -6,13 +6,14 @@ from typing import Any, ClassVar
 from asgi_lifespan import LifespanManager
 from httpx import ASGITransport, AsyncBaseTransport, AsyncClient, AsyncHTTPTransport, Response
 from pydantic import Field
+from termcolor import colored
 
-from pytest_resttest.compare.complex_compare import complex_compare
+from pytest_resttest.compare.complex_compare import complex_compare_v2
 from pytest_resttest.compare.partial import PartialList, Unsorted
+from pytest_resttest.compare.repr import boxed
 from pytest_resttest.jinja.evaluate import evaluate_jinja, evaluate_jinja_recursive
 from pytest_resttest.lib.format_struct import format_struct
-from pytest_resttest.lib.indent import indent
-from pytest_resttest.models.exceptions import RestAssertionError
+from pytest_resttest.models.exceptions import RestAssertionError, TestConfigError, JinjaEvaluateError, TestMalformed
 from pytest_resttest.models.http_types import ASGITarget, Cookies, Headers, HttpTarget, Query
 from pytest_resttest.models.suite import Suite
 from pytest_resttest.models.test_types.base import BaseTest
@@ -40,41 +41,79 @@ class HttpTestBase(BaseTest):
     def _process_headers(headers: Headers, context: dict[str, Any], evaluate_templates: bool = True) -> list[tuple[str, str]]:
         out: list[tuple[str, str]] = []
 
+        errors: list[TestConfigError] = []
+
         if isinstance(headers, str):
-            headers = evaluate_jinja(headers, context) if evaluate_templates else headers
+            try:
+                headers = evaluate_jinja(headers, context) if evaluate_templates else headers
+            except Exception as exc:
+                errors.append(JinjaEvaluateError(
+                    loc=["headers"],
+                    msg=str(exc),
+                    input=headers,
+                ))
 
         if isinstance(headers, dict):
             for key, value in headers.items():
                 if isinstance(value, str):
-                    out.append(
-                        (
-                            key,
-                            evaluate_jinja(value, context) if evaluate_templates and isinstance(value, str) else str(value),
-                        )
-                    )
-                elif isinstance(value, list):
-                    for item in value:
+                    try:
                         out.append(
                             (
-                                key,
-                                evaluate_jinja(item, context) if evaluate_templates and isinstance(item, str) else str(item),
+                                key.lower(),
+                                evaluate_jinja(value, context) if evaluate_templates and isinstance(value, str) else str(value),
                             )
                         )
+                    except Exception as exc:
+                        errors.append(JinjaEvaluateError(
+                            loc=["headers", key],
+                            msg=str(exc),
+                            input=value,
+                        ))
+                elif isinstance(value, list):
+                    for idx, item in enumerate(value):
+                        try:
+                            out.append(
+                                (
+                                    key.lower(),
+                                    evaluate_jinja(item, context) if evaluate_templates and isinstance(item, str) else str(item),
+                                )
+                            )
+                        except Exception as exc:
+                            errors.append(JinjaEvaluateError(
+                                loc=["headers", key, idx],
+                                msg=str(exc),
+                                input=item
+                            ))
                 else:
                     out.append((key, str(value)))
 
         elif isinstance(headers, list):
-            for header in headers:
-                if isinstance(header, tuple) and len(header) == 2:
-                    name, value = header
+            for idx, header in enumerate(headers):
+                name, value = header
+                try:
                     out.append(
                         (
-                            name,
+                            name.lower(),
                             evaluate_jinja(value, context) if evaluate_templates and isinstance(value, str) else str(value),
                         )
                     )
-                else:
-                    raise ValueError(f"Invalid header format: {header}")
+                except Exception as exc:
+                    errors.append(JinjaEvaluateError(
+                        loc=["headers", idx, 1],
+                        msg=str(exc),
+                        input=value
+                    ))
+
+        else:
+            errors.append(TestConfigError(
+                loc=["headers"],
+                type="type_error",
+                msg="Headers must be mapping or list.",
+                input=headers
+            ))
+
+        if errors:
+            raise TestMalformed(errors)
 
         return out
 
@@ -82,41 +121,79 @@ class HttpTestBase(BaseTest):
     def _process_query(query: Query, context: dict[str, Any], evaluate_templates: bool = True) -> list[tuple[str, str]]:
         out: list[tuple[str, str]] = []
 
+        errors: list[TestConfigError] = []
+
         if isinstance(query, str):
-            query = evaluate_jinja(query, context) if evaluate_templates else query
+            try:
+                query = evaluate_jinja(query, context) if evaluate_templates else query
+            except Exception as exc:
+                errors.append(JinjaEvaluateError(
+                    loc=["query"],
+                    msg=str(exc),
+                    input=query
+                ))
 
         if isinstance(query, dict):
             for key, value in query.items():
                 if isinstance(value, str):
-                    out.append(
-                        (
-                            key,
-                            evaluate_jinja(value, context) if evaluate_templates and isinstance(value, str) else str(value),
-                        )
-                    )
-                elif isinstance(value, list):
-                    for item in value:
+                    try:
                         out.append(
                             (
                                 key,
-                                evaluate_jinja(item, context) if evaluate_templates and isinstance(item, str) else str(item),
+                                evaluate_jinja(value, context) if evaluate_templates and isinstance(value, str) else str(value),
                             )
                         )
+                    except Exception as exc:
+                        errors.append(JinjaEvaluateError(
+                            loc=["query", key],
+                            msg=str(exc),
+                            input=value
+                        ))
+                elif isinstance(value, list):
+                    for idx, item in enumerate(value):
+                        try:
+                            out.append(
+                                (
+                                    key,
+                                    evaluate_jinja(item, context) if evaluate_templates and isinstance(item, str) else str(item),
+                                )
+                            )
+                        except Exception as exc:
+                            errors.append(JinjaEvaluateError(
+                                loc=["query", key, idx],
+                                msg=str(exc),
+                                input=item
+                            ))
                 else:
                     out.append((key, str(value)))
 
         elif isinstance(query, list):
-            for kv_item in query:
-                if isinstance(kv_item, tuple) and len(kv_item) == 2:
-                    name, value = kv_item
+            for idx, kv_item in enumerate(query):
+                name, value = kv_item
+                try:
                     out.append(
                         (
                             name,
                             evaluate_jinja(value, context) if evaluate_templates and isinstance(value, str) else str(value),
                         )
                     )
-                else:
-                    raise ValueError(f"Invalid query format: {kv_item}")
+                except Exception as exc:
+                    errors.append(JinjaEvaluateError(
+                        loc=["query", idx, 1],
+                        msg=str(exc),
+                        input=value
+                    ))
+
+        else:
+            errors.append(TestConfigError(
+                loc=["query"],
+                type="type_error",
+                msg="Query must be mapping or list.",
+                input=query
+            ))
+
+        if errors:
+            raise TestMalformed(errors)
 
         return out
 
@@ -128,41 +205,76 @@ class HttpTestBase(BaseTest):
     ) -> list[tuple[str, str]]:
         out: list[tuple[str, str]] = []
 
+        errors: list[TestConfigError] = []
+
         if isinstance(cookies, str):
-            cookies = evaluate_jinja(cookies, context) if evaluate_templates else cookies
+            try:
+                cookies = evaluate_jinja(cookies, context) if evaluate_templates else cookies
+            except Exception as exc:
+                errors.append(JinjaEvaluateError(
+                    loc=["cookies"],
+                    msg=str(exc),
+                    input=cookies
+                ))
 
         if isinstance(cookies, Mapping):
             for key, value in cookies.items():
                 if isinstance(value, str):
-                    out.append(
-                        (
-                            key,
-                            evaluate_jinja(value, context) if evaluate_templates and isinstance(value, str) else str(value),
-                        )
-                    )
-                elif isinstance(value, list):
-                    for item in value:
+                    try:
                         out.append(
                             (
                                 key,
-                                evaluate_jinja(item, context) if evaluate_templates and isinstance(item, str) else str(item),
+                                evaluate_jinja(value, context) if evaluate_templates and isinstance(value, str) else str(value),
                             )
                         )
+                    except Exception as exc:
+                        errors.append(JinjaEvaluateError(
+                            loc=["cookies", key],
+                            msg=str(exc),
+                            input=value
+                        ))
+                elif isinstance(value, list):
+                    for idx, item in enumerate(value):
+                        try:
+                            out.append(
+                                (
+                                    key,
+                                    evaluate_jinja(item, context) if evaluate_templates and isinstance(item, str) else str(item),
+                                )
+                            )
+                        except Exception as exc:
+                            errors.append(JinjaEvaluateError(
+                                loc=["cookies", key, idx],
+                                msg=str(exc),
+                                input=item
+                            ))
                 else:
                     out.append((key, str(value)))
 
         elif isinstance(cookies, list):
-            for cookie in cookies:
-                if isinstance(cookie, tuple) and len(cookie) == 2:
-                    name, value = cookie
+            for idx, cookie in enumerate(cookies):
+                name, value = cookie
+                try:
                     out.append(
                         (
                             name,
                             evaluate_jinja(value, context) if evaluate_templates and isinstance(value, str) else str(value),
                         )
                     )
-                else:
-                    raise ValueError(f"Invalid cookie format: {cookie}")
+                except Exception as exc:
+                    errors.append(JinjaEvaluateError(
+                        loc=["cookies", idx, 1],
+                        msg=str(exc),
+                        input=value
+                    ))
+
+        else:
+            errors.append(TestConfigError(
+                loc=["cookies"],
+                type="type_error",
+                msg="Cookies must be mapping or list.",
+                input=cookies
+            ))
 
         return out
 
@@ -173,30 +285,67 @@ class HttpTestBase(BaseTest):
         """
         # pylint: disable=unused-argument
 
-        params: dict[str, Any] = {
-            "method": evaluate_jinja(self.method, context) if isinstance(self.method, str) else str(self.method),
-            "url": evaluate_jinja(self.endpoint, context) if isinstance(self.endpoint, str) else str(self.endpoint),
-        }
+        params: dict[str, Any] = {}
 
-        headers: list[tuple[str, str]] = [
-            *(self._process_headers(suite.defaults.headers, context) if suite.defaults.headers else []),
-            *(self._process_headers(self.headers, context) if self.headers else []),
-        ]
+        errors: list[TestConfigError] = []
+
+        try:
+            params["method"] = evaluate_jinja(self.method, context) if isinstance(self.method, str) else str(self.method)
+        except Exception as exc:
+            errors.append(JinjaEvaluateError(
+                loc=["method"],
+                msg=str(exc),
+                input=self.method
+            ))
+
+        try:
+            params["url"] = evaluate_jinja(self.endpoint, context) if isinstance(self.endpoint, str) else str(self.endpoint)
+        except Exception as exc:
+            errors.append(JinjaEvaluateError(
+                loc=["endpoint"],
+                msg=str(exc),
+                input=self.endpoint
+            ))
+
+        headers: list[tuple[str, str]] = []
+
+        try:
+            headers.extend(self._process_headers(suite.defaults.headers, context) if suite.defaults.headers else [])
+        except TestMalformed as exc:
+            errors.extend(exc.errors)
+
+        try:
+            headers.extend(self._process_headers(self.headers, context) if self.headers else [])
+        except TestMalformed as exc:
+            errors.extend(exc.errors)
 
         if headers:
             params["headers"] = headers
 
-        query = self._process_query(self.query, context) if self.query else []
-        if query:
-            params["params"] = query
+        try:
+            query = self._process_query(self.query, context) if self.query else []
+            if query:
+                params["params"] = query
+        except TestMalformed as exc:
+            errors.extend(exc.errors)
 
-        cookies = [
-            *(self._process_cookies(suite.defaults.cookies, context) if suite.defaults.cookies else []),
-            *(self._process_cookies(self.cookies, context) if self.cookies else []),
-        ]
+        cookies: list[tuple[str, str]] = []
+
+        try:
+            cookies.extend(self._process_cookies(suite.defaults.cookies, context) if suite.defaults.cookies else [])
+        except TestMalformed as exc:
+            errors.extend(exc.errors)
+
+        try:
+            cookies.extend(self._process_cookies(self.cookies, context) if self.cookies else [])
+        except TestMalformed as exc:
+            errors.extend(exc.errors)
 
         if cookies:
             params["cookies"] = cookies
+
+        if errors:
+            raise TestMalformed(errors)
 
         return params
 
@@ -225,7 +374,14 @@ class HttpTestBase(BaseTest):
                 await stack.enter_async_context(LifespanManager(app))
 
         else:
-            raise AttributeError(f"Unsupported target type: {type(target)}")
+            raise TestMalformed([
+                TestConfigError(
+                    loc=["target"],
+                    type="type_error",
+                    msg=f"Unsupported target type: {type(target)}",
+                    input=target
+                )
+            ])
 
         if self.__class__._client_pool.get(cache_key) is None:
 
@@ -247,7 +403,7 @@ class HttpTestBase(BaseTest):
         Evaluate the HTTP response status code against the expected value defined in the test.
         """
 
-        status_errors = complex_compare(
+        status_errors = complex_compare_v2(
             self.status,
             response.status_code,
             False,
@@ -255,22 +411,18 @@ class HttpTestBase(BaseTest):
                 **context,
                 "response": response,
             },
-            "Response status code",
         )
 
         if status_errors:
             if errors:
                 errors.append("")
 
-            errors.extend(status_errors)
-
-            if "response" not in self.model_fields_set:
-                tail.extend(
-                    [
-                        f"Expected response status code: {self.status}",
-                        f"Actual response status code: {response.status_code}",
-                    ]
-                )
+            errors.append(boxed(
+                str(status_errors),
+                header="Response status code does not match expected:",
+                color="red",
+                attrs=["bold"]
+            ))
 
             return False
 
@@ -295,7 +447,7 @@ class HttpTestBase(BaseTest):
             "values": response_data,
         }
 
-        body_errors = complex_compare(
+        body_errors = complex_compare_v2(
             self.response,
             response_data,
             self.partial,
@@ -306,18 +458,26 @@ class HttpTestBase(BaseTest):
             if errors:
                 errors.append("")
 
-            errors.append("Response body does not match expected:")
-            errors.extend(indent(body_errors))
+            errors.append(boxed(
+                str(body_errors),
+                header="Response body does not match expected:",
+                color="red",
+                attrs=["bold"],
+            ))
 
             tail.extend(
                 [
-                    f"Expected response (status={self.status}):" if self.status else "Expected response:",
+                    boxed(
+                        "\n".join(format_struct(self.response)),
+                        header=f"{colored('\u25a0', 'red', force_color=True)} Expected response (status={self.status}):" if self.status else "Expected response:",
+                        color="white",
+                    ),
                     "",
-                    *format_struct(self.response),
-                    "",
-                    f"Actual response (status={response.status_code}):",
-                    "",
-                    *format_struct(response_data),
+                    boxed(
+                        "\n".join(format_struct(response_data)),
+                        header=f"{colored('\u25a0', 'green', force_color=True)} Actual response (status={response.status_code})",
+                        color="white",
+                    ),
                     "",
                 ]
             )
@@ -339,8 +499,8 @@ class HttpTestBase(BaseTest):
 
         expected_headers = self._process_headers(self.response_headers, context, evaluate_templates=False)
 
-        header_errors = complex_compare(
-            PartialList(expected_headers) if self.partial else Unsorted(expected_headers),
+        header_errors = complex_compare_v2(
+            PartialList(expected_headers),
             response_headers,
             True,
             headers_context,
@@ -350,16 +510,26 @@ class HttpTestBase(BaseTest):
             if errors:
                 errors.append("")
 
-            errors.append("Response headers do not match expected:")
-            errors.extend(indent(header_errors))
+            errors.append(boxed(
+                str(header_errors),
+                header="Response headers do not match expected:",
+                color="red",
+                attrs=["bold"],
+            ))
 
             tail.extend(
                 [
-                    "Expected headers:",
-                    *format_struct(expected_headers),
+                    boxed(
+                        "\n".join(format_struct(expected_headers)),
+                        header=f"{colored('\u25a0', 'red', force_color=True)} Expected headers:",
+                        color="white"
+                    ),
                     "",
-                    "Actual headers:",
-                    *format_struct(response_headers),
+                    boxed(
+                        "\n".join(format_struct(response_headers)),
+                        header=f"{colored('\u25a0', 'green', force_color=True)} Actual headers:",
+                        color="white",
+                    ),
                     "",
                 ]
             )
@@ -381,7 +551,7 @@ class HttpTestBase(BaseTest):
 
         expected_cookies = self._process_cookies(self.response_cookies, context, evaluate_templates=False)
 
-        cookie_errors = complex_compare(
+        cookie_errors = complex_compare_v2(
             PartialList(expected_cookies) if self.partial else Unsorted(expected_cookies),
             response_cookies,
             True,
@@ -392,15 +562,26 @@ class HttpTestBase(BaseTest):
             if errors:
                 errors.append("")
 
-            errors.append("Response cookies do not match expected:")
-            errors.extend(indent(cookie_errors))
+            errors.append(boxed(
+                str(cookie_errors),
+                header="Response cookies do not match expected:",
+                color="red",
+                attrs=["bold"],
+            ))
 
             tail.extend(
                 [
-                    "Expected cookies:",
-                    *format_struct(expected_cookies),
-                    "Actual cookies:",
-                    *format_struct(response_cookies),
+                    boxed(
+                        header=f"{colored('\u25a0', 'red', force_color=True)} Expected cookies:",
+                        text="\n".join(format_struct(expected_cookies)),
+                        color="white"
+                    ),
+                    "",
+                    boxed(
+                        header=f"{colored('\u25a0', 'green', force_color=True)} Actual cookies:",
+                        text="\n".join(format_struct(response_cookies)),
+                        color="white"
+                    ),
                     "",
                 ]
             )
@@ -417,33 +598,49 @@ class HttpTestBase(BaseTest):
         errors: list[str] = []
         tail: list[str] = []
 
+        success: bool = True
+
         if self.status is not None:
-            self.evaluate_http_status(resp, context, errors, tail)
+            success &= self.evaluate_http_status(resp, context, errors, tail)
 
         if "response" in self.model_fields_set:
-            self.evaluate_response_data(resp, context, errors, tail)
+            success &= self.evaluate_response_data(resp, context, errors, tail)
+        elif not success:
+            # If we don't check the body, but something else failed, show the body for context
+            tail.extend(
+                [
+                    boxed(
+                        "\n".join(format_struct(resp.content)),
+                        header=f"{colored('\u25a0', 'green', force_color=True)} Actual response (status={resp.status_code})",
+                        color="white",
+                    ),
+                    "",
+                ]
+            )
 
         if self.response_headers:
-            self.evaluate_headers(resp, context, errors, tail)
+            success &= self.evaluate_headers(resp, context, errors, tail)
 
         if self.response_cookies:
-            self.evaluate_cookies(resp, context, errors, tail)
+            success *= self.evaluate_cookies(resp, context, errors, tail)
 
         if errors and tail:
             errors.append("")
             errors.extend(tail)
 
+        if not success:
             errors.extend(
                 [
-                    "",
-                    "Request:",
-                    "",
-                    *format_struct(context["request"]),
+                    boxed(
+                        "\n".join(format_struct(context["request"])),
+                        "Request:",
+                        color="white",
+                    ),
                     "",
                 ]
             )
 
-            raise RestAssertionError("\n".join(errors))
+            raise RestAssertionError("\n".join(["Test failed:", *errors]))
 
     async def __call__(self, suite: Suite, exit_stack: AsyncExitStack, context: dict[str, Any]) -> None:
         """
@@ -476,10 +673,26 @@ class HttpTestPlainBody(HttpTestBase):
         Build the HTTP request arguments from the test configuration, including the body as plaintext.
         """
 
-        params = super().build_request_args(suite, exit_stack, context)
+        errors: list[TestConfigError] = []
+
+        try:
+            params = super().build_request_args(suite, exit_stack, context)
+        except TestMalformed as exc:
+            errors.extend(exc.errors)
+            params = {}
 
         if "body" in self.model_fields_set:
-            params["content"] = evaluate_jinja(self.body, context) if isinstance(self.body, str) else self.body
+            try:
+                params["content"] = evaluate_jinja(self.body, context) if isinstance(self.body, str) else self.body
+            except Exception as exc:
+                errors.append(JinjaEvaluateError(
+                    loc=["body"],
+                    msg=str(exc),
+                    input=self.body,
+                ))
+
+        if errors:
+            raise TestMalformed(errors)
 
         return params
 
@@ -488,15 +701,33 @@ class HttpTestJsonBody(HttpTestBase):
     """Represents a test, that is executed over HTTP with a JSON body."""
 
     # This needs to be explicitely assigned Field, to override the default json() serialization method from Pydantic v1.
-    json: dict[str, Any] | list[Any] | str | int | float = Field()  # type: ignore[assignment]
+    json: dict[str, Any] | list[Any] | str | int | float = Field()
 
     def build_request_args(self, suite: Suite, exit_stack: AsyncExitStack, context: dict[str, Any]) -> dict[str, Any]:
         """
         Build the HTTP request arguments from the test configuration, including the body as JSON data.
         """
 
-        params = super().build_request_args(suite, exit_stack, context)
-        params["json"] = evaluate_jinja_recursive(self.json, context) if isinstance(self.json, (str, dict, list)) else self.json
+        errors: list[TestConfigError] = []
+
+        try:
+            params = super().build_request_args(suite, exit_stack, context)
+        except TestMalformed as exc:
+            errors.extend(exc.errors)
+            params = {}
+
+        try:
+            params["json"] = (
+                evaluate_jinja_recursive(self.json, context, ["json"])
+                if isinstance(self.json, (str, dict, list))
+                else self.json
+            )
+        except TestMalformed as exc:
+            errors.extend(exc.errors)
+
+        if errors:
+            raise TestMalformed(errors)
+
         return params
 
 
@@ -510,8 +741,26 @@ class HttpTestFormBody(HttpTestBase):
         Build the HTTP request arguments from the test configuration, including the body as form data.
         """
 
-        params = super().build_request_args(suite, exit_stack, context)
-        params["data"] = evaluate_jinja_recursive(self.form, context) if isinstance(self.form, dict) else self.form
+        errors: list[TestConfigError] = []
+
+        try:
+            params = super().build_request_args(suite, exit_stack, context)
+        except TestMalformed as exc:
+            errors.extend(exc.errors)
+            params = {}
+
+        try:
+            params["data"] = (
+                evaluate_jinja_recursive(self.form, context, ["form"])
+                if isinstance(self.form, dict)
+                else self.form
+            )
+        except TestMalformed as exc:
+            errors.extend(exc.errors)
+
+        if errors:
+            raise TestMalformed(errors)
+
         return params
 
 

@@ -2,10 +2,10 @@
 
 import pytest
 from fastapi import FastAPI, Query
-from ruamel.yaml import YAML
 from starlette.requests import Request
 from starlette.responses import Response
 
+from pytest_resttest.lib.yaml import YAML
 from pytest_resttest.models import Suite
 from pytest_resttest.models.test_types.base import BaseTest
 from pytest_resttest.reporter.base import ReporterInterface
@@ -39,6 +39,14 @@ async def post_echo_cookies(request: Request) -> Response:
         response.set_cookie(key, val)
 
     return response
+
+@app.get("/headers-from-query")
+async def get_with_headers(request: Request) -> Response:
+    return Response(
+        status_code=200,
+        content=f"Headers received: {request.query_params!r}",
+        headers=request.query_params,
+    )
 
 
 class TestReporter(ReporterInterface):
@@ -149,10 +157,67 @@ tests:
   - name: sleep
     sleep: 0.1
 """,
+        """
+name: e2e lists in yaml
+defaults:
+    target:
+        app: tests.test_e2e:app
+tests:
+    - name: basic list
+      endpoint: /echo
+      method: POST
+      json:
+        - item1
+        - item2
+        - item3
+      response:
+        - item1
+        - item2
+        - item3
+    - name: unsorted
+      endpoint: /echo
+      method: POST
+      json:
+        - item1
+        - item2
+        - item3
+      response: !unsorted
+        - item3
+        - item1
+        - item2
+    - name: partial
+      endpoint: /echo
+      method: POST
+      json:
+        - item1
+        - item2
+        - item3
+      response: !partial
+        - item3
+        - item2
+    """,
+        """
+name: response headers
+defaults:
+    target:
+        app: tests.test_e2e:app
+tests:
+    - name: response headers
+      endpoint: /headers-from-query
+      query:
+        before: "foo"
+        x-grid: "bar"
+        after: "baz"
+      method: GET
+      json: {}
+      status: 200
+      response_headers:
+        x-grid: "bar"
+"""
     ],
 )
 @pytest.mark.asyncio
 async def test_e2e(suite_yaml: str):
-    parsed_yaml = YAML(typ="safe").load(suite_yaml)
+    parsed_yaml = YAML().load(suite_yaml)
     suite = Suite.model_validate(parsed_yaml)
     await suite(TestReporter())

@@ -1,3 +1,6 @@
+from pytest_resttest.compare.complex_compare import CompareResultSimple
+
+
 def test_compare_partial_list():
     from pytest_resttest.compare.partial import PartialList, Unsorted
 
@@ -25,3 +28,11 @@ def test_complex_compare_partial_list():
     actual = [1, 2]
     errors = complex_compare(expected, actual, False, {}, "")
     assert errors, "Expected errors when actual does not match expected PartialList"
+
+
+def test_v2_list_to_str():
+    from pytest_resttest.compare.complex_compare import complex_compare_v2
+
+    result = complex_compare_v2([1, 2, 3], "hello", False, {})
+    assert result.total_errors > 0
+    assert isinstance(result, CompareResultSimple)
