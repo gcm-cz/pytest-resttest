@@ -8,10 +8,9 @@ from typing import Any, Generator, cast
 
 import pytest
 from _pytest._code.code import ExceptionInfo, TerminalRepr, TracebackStyle
-from pydantic import ValidationError
 
 from pytest_resttest.models import Suite
-from pytest_resttest.models.exceptions import RestAssertionError, SuiteLoadError, TestMalformed
+from pytest_resttest.models.exceptions import RestAssertionError, TestMalformed
 from pytest_resttest.models.test_types.base import BaseTest
 
 

@@ -1,5 +1,3 @@
-
-
 import pytest
 
 from pytest_resttest.compare.complex_compare import assert_complex

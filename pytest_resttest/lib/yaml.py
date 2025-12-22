@@ -2,11 +2,17 @@ from typing import Any
 
 from ruamel import yaml as ruamel
 
-from pytest_resttest.compare.partial import Unsorted, PartialList
+from pytest_resttest.compare.partial import PartialList, Unsorted
 
 
 class CustomRepresenter(ruamel.RoundTripRepresenter):
+    """
+    Custom YAML representer that handles undefined types by converting them to strings.
+    """
+
     def represent_undefined(self, data: Any) -> Any:
+        """Represent undefined types by converting them to strings."""
+
         if isinstance(data, int):
             return self.represent_int(str(data))
 
@@ -30,6 +36,10 @@ class CustomRepresenter(ruamel.RoundTripRepresenter):
 
 
 class YAML(ruamel.YAML):
+    """
+    Custom YAML loader and dumper that supports additional types.
+    """
+
     def __init__(self) -> None:
         super().__init__()
         self.Representer = CustomRepresenter

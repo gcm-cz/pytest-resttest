@@ -4,51 +4,109 @@ import os
 import re
 from collections.abc import Iterable
 from io import StringIO
-from typing import Any
+from typing import Any, Literal, TypeAlias
 
-from termcolor import colored as termcolor_colored, RESET
+from termcolor import RESET
+from termcolor import colored as termcolor_colored
 
 from pytest_resttest.lib.yaml import YAML
 
-ansi_escape = re.compile(r'\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])')
+ansi_escape = re.compile(r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
+
+
+Colors: TypeAlias = Literal[
+    "black",
+    "red",
+    "green",
+    "yellow",
+    "blue",
+    "magenta",
+    "cyan",
+    "white",
+    "light_grey",
+    "dark_grey",
+    "light_red",
+    "light_green",
+    "light_yellow",
+    "light_blue",
+    "light_magenta",
+    "light_cyan",
+]
+
+Highlights: TypeAlias = Literal[
+    "on_black",
+    "on_red",
+    "on_green",
+    "on_yellow",
+    "on_blue",
+    "on_magenta",
+    "on_cyan",
+    "on_white",
+    "on_light_grey",
+    "on_dark_grey",
+    "on_light_red",
+    "on_light_green",
+    "on_light_yellow",
+    "on_light_blue",
+    "on_light_magenta",
+    "on_light_cyan",
+]
+
+Attributes: TypeAlias = Literal["bold", "dark", "underline", "blink", "reverse", "concealed"]
 
 
 def colored(
-    text: object,
-    color: str | tuple[int, int, int] | None = None,
-    on_color: str | tuple[int, int, int] | None = None,
-    attrs: Iterable[str] | None = None,
+    text: str,
+    color: Colors | tuple[int, int, int] | None = None,
+    on_color: Highlights | tuple[int, int, int] | None = None,
+    attrs: Iterable[Attributes] | None = None,
     *,
     no_color: bool | None = None,
     force_color: bool | None = None,
 ) -> str:
-    texts = str(text).split(RESET)
+    """
+    Wraps text in color.
+    :param text: Text to wrap
+    :param color: Color to use
+    :param on_color: Highlight color
+    :param attrs: Text attributes
+    :param no_color: When True, disables color output.
+    :param force_color: Forces color output even in non-TTY terminals.
+    """
+
+    texts = text.split(RESET)
     out: list[str] = []
 
-    for text in texts:
-        out.append(termcolor_colored(
-            text,
-            color,
-            on_color,
-            attrs,
-            no_color=no_color,
-            force_color=force_color,
-        ))
+    for part in texts:
+        out.append(
+            termcolor_colored(
+                part,
+                color,
+                on_color,
+                attrs,
+                no_color=no_color,
+                force_color=force_color,
+            )
+        )
 
     return "".join(out)
 
 
-def format_msg(item: str, reason: str, color: str | None = None, indent: int = 0) -> str:
+def format_msg(item: str, reason: str, color: Colors | None = None, indent: int = 0) -> str:
+    """
+    Format item with description.
+    """
+
     reason_fmt = colored(f"[{reason}]", color, attrs=["bold"], force_color=True) if reason else ""
     head, *tail = item.splitlines()
 
     indent = max(0, indent - len(head)) + 4
 
     formatted = [
-        f'{colored(head, color, force_color=True)} {colored("\u2508" * (indent - 2), "dark_grey", force_color=True)} {reason_fmt}'
+        f"{colored(head, color, force_color=True)} {colored('\u2508' * (indent - 2), 'dark_grey', force_color=True)} {reason_fmt}"
         if reason_fmt
         else colored(head, color, force_color=True),
-        *[f"{colored(line, color, force_color=True)}" for line in tail]
+        *[f"{colored(line, color, force_color=True)}" for line in tail],
     ]
 
     return "\n".join(formatted)
@@ -60,25 +118,31 @@ def expected_error(item: str, reason: str = "", indent: int = 0) -> str:
 
 
 def actual_error(item: str, reason: str = "", indent: int = 0) -> str:
+    """Generate an error message for actual errors."""
     return format_msg(item, reason, "green", indent=indent)
 
 
 def actual_excessive(item: str, reason: str = "", indent: int = 0) -> str:
+    """Generate an error message for excessive items (items not present in test) when partial matching is enabled."""
     return format_msg(item, reason, "light_grey", indent=indent)
 
 
 def stringify_value(value: Any) -> str:
+    """Convert a value to a string suitable for comparison output."""
+
     io = StringIO()
     YAML().dump(value, io)
     out = io.getvalue()
     if out.endswith("\n...\n"):
-        out = out[:-len("\n...\n")]
+        out = out[: -len("\n...\n")]
 
     return out
 
 
 def unescape(text: str) -> str:
-    return ansi_escape.sub('', text)
+    """Remove all ANSI escape sequences from text."""
+
+    return ansi_escape.sub("", text)
 
 
 def get_escapes(text: str) -> str:
@@ -89,16 +153,28 @@ def get_escapes(text: str) -> str:
         if match.group(0) == RESET:
             escapes.clear()
 
-    return ''.join(escapes)
+    return "".join(escapes)
 
 
 def _format_line_with_padding(line: str, width: int) -> str:
+    """Add padding to a line of text for boxed output."""
+
     line_length = len(unescape(line))
     line_padding = max(width - line_length - 4, 0)
     return f"\u2502  {line}{RESET}{' ' * line_padding}\u2502"
 
 
-def boxed(text: str, header: str | None = None, color: str | None = None, attrs: Iterable[str] | None = None, width: int | None = None) -> str:
+def boxed(
+    text: str,
+    header: str | None = None,
+    color: Colors | None = None,
+    attrs: Iterable[Attributes] | None = None,
+    width: int | None = None,
+) -> str:
+    """Draws a box around content with an optional header."""
+
+    # pylint: disable=too-many-locals
+
     out: list[str] = []
     lines = text.splitlines()
 
@@ -108,16 +184,14 @@ def boxed(text: str, header: str | None = None, color: str | None = None, attrs:
         except OSError:
             term_width = 120
 
-        width = (
-            max(0, len(unescape(header)), *[len(unescape(line)) for line in lines])
-        ) + 5
+        width = (max(0, len(unescape(header)), *[len(unescape(line)) for line in lines])) + 5
 
         if term_width:
             width = min(width, term_width - 1)
 
     header_padding = max(width - len(unescape(header)) - 5, 0)
 
-    out.append(f"\u250C\u2500 {colored(header, color, attrs=attrs, force_color=True)} {'\u2500' * header_padding}\u2510")
+    out.append(f"\u250c\u2500 {colored(header, color, attrs=attrs, force_color=True)} {'\u2500' * header_padding}\u2510")
 
     for line in lines:
         line_length = len(unescape(line))
@@ -130,8 +204,11 @@ def boxed(text: str, header: str | None = None, color: str | None = None, attrs:
             is_first_line = True
 
             while words:
-                if len(unescape(current_line)) + len(unescape(words[0])) + 3 <= max_line_width or len(unescape(current_line).strip().lstrip("\u2026")) == 0:
-                    current_line += (words.pop(0) + " ")
+                if (
+                    len(unescape(current_line)) + len(unescape(words[0])) + 3 <= max_line_width
+                    or len(unescape(current_line).strip().lstrip("\u2026")) == 0
+                ):
+                    current_line += words.pop(0) + " "
                 else:
                     current_color = get_escapes(current_line)
                     current_line = current_line.rstrip()  # Remove trailing space

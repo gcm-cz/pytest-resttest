@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-from typing import Any, Sequence, TypeVar, Generic
+from typing import Any, Generic, Sequence, TypeVar
 
 from assertpy import assert_that
-from pydantic import Field, BaseModel
+from pydantic import BaseModel, Field
 
 from pytest_resttest.compare.partial import PartialList, Unsorted
-from pytest_resttest.compare.repr import format_msg, expected_error, actual_error, actual_excessive, stringify_value
+from pytest_resttest.compare.repr import actual_error, actual_excessive, expected_error, format_msg, stringify_value
 from pytest_resttest.jinja.evaluate import evaluate_jinja, is_template_string
 
 
@@ -17,19 +17,35 @@ def prefix_from_path(path: str) -> str:
 
 
 def is_simple_value(value: Any) -> bool:
+    """
+    Decides whether value is a simple or complex type. Simple types are unstructured scalars, like str, int, float, bool or None.
+    """
+
     return isinstance(value, (str, bytes, int, float, bool, type(None)))
 
 
 class CompareLine(BaseModel):
+    """
+    One line of comparison result.
+    """
+
     value: Any
     description: str | None = None
 
 
 class CompareResult(BaseModel):
+    """
+    Base class for comparison result.
+    """
+
     error: bool = False
 
     @property
     def total_errors(self) -> int:
+        """
+        Returns number of total errors in the result structure.
+        """
+
         if self.error:
             return 1
 
@@ -39,18 +55,38 @@ class CompareResult(BaseModel):
         return self.total_errors > 0
 
     def get_longest_line_length(self) -> int:
+        """
+        Returns longest line of the result length.
+        """
+
+        # pylint: disable=no-self-use
+
         return 0
 
     def format(self, indent: int = 0) -> str:
+        """
+        Format the comparison result as a string.
+        """
+
+        # pylint: disable=unused-argument
+
         return str(self)
 
 
 class CompareResultSimple(CompareResult):
+    """
+    Simple comparison result, for simple values.
+    """
+
     expected: CompareLine | None = None
     actual: CompareLine | None = None
 
     @property
     def expected_repr(self) -> str:
+        """
+        Format expected value as string.
+        """
+
         if self.expected is None:
             return "None"
 
@@ -58,6 +94,10 @@ class CompareResultSimple(CompareResult):
 
     @property
     def actual_repr(self) -> str:
+        """
+        Format actual value as string.
+        """
+
         if self.actual is None:
             return "None"
 
@@ -68,32 +108,16 @@ class CompareResultSimple(CompareResult):
 
         if not self.error:
             if self.expected is not None:
-                out.append(format_msg(
-                    self.expected_repr,
-                    self.expected.description,
-                    indent=indent
-                ))
+                out.append(format_msg(self.expected_repr, self.expected.description, indent=indent))
 
             elif self.actual is not None:
-                out.append(actual_excessive(
-                    self.actual_repr,
-                    self.actual.description,
-                    indent=indent
-                ))
+                out.append(actual_excessive(self.actual_repr, self.actual.description, indent=indent))
         else:
             if self.expected is not None:
-                out.append(expected_error(
-                    self.expected_repr,
-                    self.expected.description,
-                    indent=indent
-                ))
+                out.append(expected_error(self.expected_repr, self.expected.description, indent=indent))
 
             if self.actual is not None:
-                out.append(actual_error(
-                    self.actual_repr,
-                    self.actual.description,
-                    indent=indent
-                ))
+                out.append(actual_error(self.actual_repr, self.actual.description, indent=indent))
 
         return "\n".join(out)
 
@@ -104,21 +128,25 @@ class CompareResultSimple(CompareResult):
         lengths: list[int] = []
 
         if self.expected is not None:
-            head, *tail = self.expected_repr.splitlines()
+            head, *_ = self.expected_repr.splitlines()
             lengths.append(len(head))
 
         if self.actual is not None:
-            head, *tail = self.actual_repr.splitlines()
+            head, *_ = self.actual_repr.splitlines()
             lengths.append(len(head))
 
         return max(lengths) if lengths else 0
 
 
-ItemType_T = TypeVar('ItemType_T', bound=CompareResult)
+ItemTypeT = TypeVar("ItemTypeT", bound=CompareResult)
 
 
-class CompareResultComplex(CompareResult, Generic[ItemType_T]):
-    items: list[ItemType_T] = Field(default_factory=list)
+class CompareResultComplex(CompareResult, Generic[ItemTypeT]):
+    """
+    Result of comparison of complex types.
+    """
+
+    items: list[ItemTypeT] = Field(default_factory=list)
 
     @property
     def total_errors(self) -> int:
@@ -133,10 +161,7 @@ class CompareResultComplex(CompareResult, Generic[ItemType_T]):
         return "\n".join(out)
 
     def get_longest_line_length(self) -> int:
-        lengths = [
-            super().get_longest_line_length(),
-            *[item.get_longest_line_length() for item in self.items]
-        ]
+        lengths = [super().get_longest_line_length(), *[item.get_longest_line_length() for item in self.items]]
 
         return max(lengths) if lengths else 0
 
@@ -145,11 +170,20 @@ class CompareResultComplex(CompareResult, Generic[ItemType_T]):
 
 
 class CompareListItem(CompareResult):
+    """
+    Mixin class for comparison result of item in list.
+    """
+
     index: int
 
 
 class CompareListItemSimple(CompareListItem, CompareResultSimple):
-    def _prefix(self, text: str) -> str:
+    """
+    Comparison result of a simple item in a list.
+    """
+
+    @staticmethod
+    def _prefix(text: str) -> str:
         head, *tail = text.splitlines()
         out = [f"- {head}"]
 
@@ -166,12 +200,16 @@ class CompareListItemSimple(CompareListItem, CompareResultSimple):
     def actual_repr(self) -> str:
         return self._prefix(super().actual_repr)
 
-    def format(self, indent: int = 0):
+    def format(self, indent: int = 0) -> str:
         return super().format(indent=indent + 2)  # account for "- " prefix
 
 
-class CompareListItemComplex(CompareListItem, CompareResultComplex):
-    def format(self, indent: int = 0):
+class CompareListItemComplex(CompareListItem, CompareResultComplex[ItemTypeT]):
+    """
+    Comparison result of a complex item in a list.
+    """
+
+    def format(self, indent: int = 0) -> str:
         out: list[str] = []
         head, *tail = str(super().format(indent)).splitlines()
         out.append(f"- {head}")
@@ -180,10 +218,18 @@ class CompareListItemComplex(CompareListItem, CompareResultComplex):
 
 
 class CompareDictKey(CompareResult):
+    """
+    Mixin class for comparison result of a key in a dictionary.
+    """
+
     key: str
 
 
 class CompareDictKeySimple(CompareDictKey, CompareResultSimple):
+    """
+    Comparison result of a simple key in a dictionary.
+    """
+
     def _prefix_with_key(self, text: str) -> str:
         head, *tail = text.splitlines()
         out = [f"{self.key}: {head}"]
@@ -215,8 +261,12 @@ class CompareDictKeySimple(CompareDictKey, CompareResultSimple):
         return self._format_complex(super().actual_repr)
 
 
-class CompareDictKeyComplex(CompareDictKey, CompareResultComplex):
-    def format(self, indent: int = 0):
+class CompareDictKeyComplex(CompareDictKey, CompareResultComplex[ItemTypeT]):
+    """
+    Comparison result of a complex key in a dictionary.
+    """
+
+    def format(self, indent: int = 0) -> str:
         out: list[str] = []
         dbg = str(super().format(indent)).splitlines()
         out.append(f"{self.key}:")
@@ -225,6 +275,10 @@ class CompareDictKeyComplex(CompareDictKey, CompareResultComplex):
 
 
 class MissingType:
+    """
+    Type representing missing value in comparison.
+    """
+
     def __bool__(self) -> bool:
         return False
 
@@ -233,11 +287,15 @@ Missing = MissingType()
 
 
 def compare_dicts_v2(expected: dict[str, Any], actual: Any, partial_content: bool, context: dict[str, Any]) -> CompareResult:
+    """
+    Compare two dictionaries, recursively.
+    """
+
     if not isinstance(actual, dict):
         return CompareResultSimple(
             expected=CompareLine(value=expected, description=f"expected type: {type(expected).__name__}"),
             actual=CompareLine(value=actual, description=f"got type {type(actual).__name__}"),
-            error=True
+            error=True,
         )
 
     all_keys = set(expected.keys()) | set(actual.keys())
@@ -246,29 +304,28 @@ def compare_dicts_v2(expected: dict[str, Any], actual: Any, partial_content: boo
     for key in sorted(all_keys):
         if key not in expected:
             if not partial_content:
-                result.items.append(CompareDictKeySimple(
-                    key=key,
-                    error=True,
-                    actual=CompareLine(
-                        value=actual[key],
-                        description="key not in expected response and partial match is disabled"
+                result.items.append(
+                    CompareDictKeySimple(
+                        key=key,
+                        error=True,
+                        actual=CompareLine(
+                            value=actual[key], description="key not in expected response and partial match is disabled"
+                        ),
                     )
-                ))
+                )
             else:
-                result.items.append(CompareDictKeySimple(
-                    key=key,
-                    actual=CompareLine(value=actual[key], description="excessive content in actual response")
-                ))
+                result.items.append(
+                    CompareDictKeySimple(
+                        key=key, actual=CompareLine(value=actual[key], description="excessive content in actual response")
+                    )
+                )
 
         elif key not in actual:
-            result.items.append(CompareDictKeySimple(
-                key=key,
-                error=True,
-                expected=CompareLine(
-                    value=expected[key],
-                    description="not found in actual response"
+            result.items.append(
+                CompareDictKeySimple(
+                    key=key, error=True, expected=CompareLine(value=expected[key], description="not found in actual response")
                 )
-            ))
+            )
 
         else:
             compare_response = complex_compare_v2(
@@ -279,28 +336,33 @@ def compare_dicts_v2(expected: dict[str, Any], actual: Any, partial_content: boo
             )
 
             if isinstance(compare_response, CompareResultSimple):
-                result.items.append(CompareDictKeySimple(
-                    key=key,
-                    error=compare_response.error,
-                    expected=compare_response.expected,
-                    actual=compare_response.actual,
-                ))
+                result.items.append(
+                    CompareDictKeySimple(
+                        key=key,
+                        error=compare_response.error,
+                        expected=compare_response.expected,
+                        actual=compare_response.actual,
+                    )
+                )
             elif isinstance(compare_response, CompareResultComplex):
-                result.items.append(CompareDictKeyComplex(
-                    key=key,
-                    error=compare_response.error,
-                    items=compare_response.items,
-                ))
+                result.items.append(
+                    CompareDictKeyComplex(
+                        key=key,
+                        error=compare_response.error,
+                        items=compare_response.items,
+                    )
+                )
 
     return result
 
 
 def compare_unsorted_lists_v2(
-    expected: Unsorted,
-    actual: Sequence[Any],
-    partial_content: bool,
-    context: dict[str, Any]
+    expected: Unsorted, actual: Sequence[Any], partial_content: bool, context: dict[str, Any]
 ) -> CompareResult:
+    """
+    Compare two lists, without considering the order of items. Tries to find minimal differences.
+    """
+
     actual = list(actual)
     result = CompareResultComplex[CompareListItem]()
 
@@ -311,11 +373,11 @@ def compare_unsorted_lists_v2(
 
         if not actual:
             # If actual is empty, we cannot find a match.
-            result.items.append(CompareListItemSimple(
-                index=i,
-                error=True,
-                expected=CompareLine(value=value, description="missing item in actual list")
-            ))
+            result.items.append(
+                CompareListItemSimple(
+                    index=i, error=True, expected=CompareLine(value=value, description="missing item in actual list")
+                )
+            )
             continue
 
         for j, actual_value in enumerate(actual):
@@ -333,42 +395,45 @@ def compare_unsorted_lists_v2(
         actual.pop(min_idx)
 
         if isinstance(min_response, CompareResultSimple):
-            result.items.append(CompareListItemSimple(
-                index=i,
-                error=min_response.error,
-                expected=min_response.expected,
-                actual=min_response.actual,
-            ))
+            result.items.append(
+                CompareListItemSimple(
+                    index=i,
+                    error=min_response.error,
+                    expected=min_response.expected,
+                    actual=min_response.actual,
+                )
+            )
         elif isinstance(min_response, CompareResultComplex):
-            result.items.append(CompareListItemComplex(
-                index=i,
-                error=min_response.error,
-                items=min_response.items,
-            ))
+            result.items.append(
+                CompareListItemComplex(
+                    index=i,
+                    error=min_response.error,
+                    items=min_response.items,
+                )
+            )
 
     if not isinstance(expected, PartialList):
         if actual:
             for item in actual:
-                result.items.append(CompareListItemSimple(
-                    index=-1,
-                    error=True,
-                    actual=CompareLine(value=item, description="excessive item in actual list")
-                ))
+                result.items.append(
+                    CompareListItemSimple(
+                        index=-1, error=True, actual=CompareLine(value=item, description="excessive item in actual list")
+                    )
+                )
 
     return result
 
 
-def compare_lists_v2(
-    expected: Sequence[Any],
-    actual: Any,
-    partial_content: bool,
-    context: dict[str, Any]
-) -> CompareResult:
+def compare_lists_v2(expected: Sequence[Any], actual: Any, partial_content: bool, context: dict[str, Any]) -> CompareResult:
+    """
+    Compare two lists, recursively.
+    """
+
     if not isinstance(actual, Sequence) or isinstance(actual, (str, bytes)):
         return CompareResultSimple(
             expected=CompareLine(value=expected, description="expected type list"),
             actual=CompareLine(value=actual, description=f"got type {type(actual)}"),
-            error=True
+            error=True,
         )
 
     if isinstance(expected, Unsorted):
@@ -385,18 +450,22 @@ def compare_lists_v2(
         )
 
         if isinstance(compare_response, CompareResultSimple):
-            result.items.append(CompareListItemSimple(
-                index=i,
-                error=compare_response.error,
-                expected=compare_response.expected,
-                actual=compare_response.actual,
-            ))
+            result.items.append(
+                CompareListItemSimple(
+                    index=i,
+                    error=compare_response.error,
+                    expected=compare_response.expected,
+                    actual=compare_response.actual,
+                )
+            )
         elif isinstance(compare_response, CompareResultComplex):
-            result.items.append(CompareListItemComplex(
-                index=i,
-                error=compare_response.error,
-                items=compare_response.items,
-            ))
+            result.items.append(
+                CompareListItemComplex(
+                    index=i,
+                    error=compare_response.error,
+                    items=compare_response.items,
+                )
+            )
 
     return result
 
@@ -407,44 +476,50 @@ def complex_compare_v2(
     partial_content: bool,
     context: dict[str, Any],
 ) -> CompareResult:
+    """
+    Compare two structures, recursively.
+    """
+
+    # pylint: disable=too-many-return-statements
+
     original_expected = expected
     if isinstance(expected, str) and is_template_string(expected):
         try:
-            expected = evaluate_jinja(expected, {
-                **context,
-                "value": actual,
-            })
+            expected = evaluate_jinja(
+                expected,
+                {
+                    **context,
+                    "value": actual,
+                },
+            )
 
             if expected is False:
                 return CompareResultSimple(
                     error=True,
                     expected=CompareLine(value=original_expected, description="Template evaluated to False."),
-                    actual=CompareLine(value=actual)
+                    actual=CompareLine(value=actual),
                 )
-            elif expected is True:
+
+            if expected is True:
                 return CompareResultSimple(
                     expected=CompareLine(value=original_expected, description="Template evaluated to True."),
                     actual=CompareLine(value=actual),
                 )
-        except Exception as exc:
+        except Exception as exc:  # pylint: disable=broad-exception-caught
             return CompareResultSimple(
                 error=True,
                 expected=CompareLine(value=original_expected, description=f"Error evaluating template: {exc!s}"),
-                actual=CompareLine(value=actual)
+                actual=CompareLine(value=actual),
             )
 
     if expected is Missing:
         return CompareResultSimple(
-            error=True,
-            expected=None,
-            actual=CompareLine(value=actual, description="excessive item in actual list")
+            error=True, expected=None, actual=CompareLine(value=actual, description="excessive item in actual list")
         )
 
     if actual is Missing:
         return CompareResultSimple(
-            error=True,
-            expected=CompareLine(value=expected, description="missing item in actual list"),
-            actual=None
+            error=True, expected=CompareLine(value=expected, description="missing item in actual list"), actual=None
         )
 
     if is_simple_value(expected):
@@ -452,20 +527,19 @@ def complex_compare_v2(
             assert_that(actual).is_equal_to(expected)
             error = False
             description = None
-        except Exception as exc:
+        except Exception as exc:  # pylint: disable=broad-exception-caught
             error = True
             description = str(exc)
 
         return CompareResultSimple(
             expected=CompareLine(
                 value=original_expected,
-                description=f"evaluated to {expected!r} (type: {type(expected).__name__})" if expected != original_expected else None,
+                description=f"evaluated to {expected!r} (type: {type(expected).__name__})"
+                if expected != original_expected
+                else None,
             ),
-            actual=CompareLine(
-                value=actual,
-                description=description
-            ),
-            error=error
+            actual=CompareLine(value=actual, description=description),
+            error=error,
         )
 
     if isinstance(expected, dict):
@@ -655,7 +729,6 @@ def assert_complex(
     actual: Any,
     partial_content: bool,
     context: dict[str, Any],
-    path: str = "",
 ) -> None:
     """
     Assert that two structures are equal, using complex comparison.
@@ -664,9 +737,7 @@ def assert_complex(
     :param partial_content: Validate only partial content for dicts. That means, only keys that are present in the expected
       response are validated, the rest is ignored.
     :param context: Context for Jinja evaluation. Used to evaluate Jinja expressions in the expected response.
-    :param path: Path to the currently compared item. Used to construct meaningful error messages. You don't need to pass
-      this, it's used internally.
     """
-    errors = complex_compare(expected, actual, partial_content, context, path)
-    if errors:
-        raise AssertionError("\n".join(errors))
+    result = complex_compare_v2(expected, actual, partial_content, context)
+    if result.total_errors > 0:
+        raise AssertionError(result.format())

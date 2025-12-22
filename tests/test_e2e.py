@@ -1,5 +1,3 @@
-
-
 import pytest
 from fastapi import FastAPI, Query
 from starlette.requests import Request
@@ -39,6 +37,7 @@ async def post_echo_cookies(request: Request) -> Response:
         response.set_cookie(key, val)
 
     return response
+
 
 @app.get("/headers-from-query")
 async def get_with_headers(request: Request) -> Response:
@@ -213,7 +212,19 @@ tests:
       status: 200
       response_headers:
         x-grid: "bar"
-"""
+""",
+        """
+name: evaluate
+tests:
+    - name: evaluate - set
+      template: |-
+        {% set value = 42 %}
+        {{ value | store("the_answer") }}
+    - name: evaluate - use
+      template: |-
+        {{ storedResult.the_answer }}
+      result: 42
+        """,
     ],
 )
 @pytest.mark.asyncio

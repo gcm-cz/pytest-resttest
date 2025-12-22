@@ -1,3 +1,3 @@
-from . import db, http, sleep
+from . import db, evaluate, http, sleep
 
-__all__ = ["db", "http", "sleep"]
+__all__ = ["db", "evaluate", "http", "sleep"]

@@ -4,6 +4,8 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Sequence
 from zoneinfo import ZoneInfo
 
+from assertpy import assert_that
+
 from pytest_resttest.jinja.env import JINJA_ENV
 from pytest_resttest.jinja.filters import filter_store
 
@@ -35,5 +37,6 @@ JINJA_ENV.globals.update(
         "store": filter_store,
         "string": string,
         "random": global_random,
+        "assert_that": assert_that,
     }
 )

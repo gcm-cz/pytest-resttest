@@ -12,6 +12,8 @@ class ASGITarget(BaseModel):
     app: str
 
 
+Loc: TypeAlias = list[str | int]
+
 ScalarType: TypeAlias = str | int | float | bool
 Headers: TypeAlias = Jinja[dict[str, Jinja[ScalarType] | list[Jinja[ScalarType]]] | list[tuple[str, Jinja[ScalarType]]]]
 Cookies: TypeAlias = Jinja[dict[str, Jinja[ScalarType] | list[Jinja[ScalarType]]] | list[tuple[str, Jinja[ScalarType]]]]

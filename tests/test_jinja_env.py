@@ -1,5 +1,3 @@
-
-
 from datetime import date, datetime, time, timedelta, timezone
 
 import pytest
@@ -80,23 +78,13 @@ def test_jinja_environment(template, context, expected_rendered) -> None:
     """
     Test that the Jinja environment is correctly set up and can render templates.
     """
-    assert_that(JINJA_ENV.from_string(template).render(**context)).is_equal_to(
-        expected_rendered
-    )
+    assert_that(JINJA_ENV.from_string(template).render(**context)).is_equal_to(expected_rendered)
 
 
 def test_jinja_store() -> None:
     store = StoredResult()
-    assert_that(
-        JINJA_ENV.from_string("{{ '123' | int | store('my_var') }}").render(
-            storedResult=store
-        )
-    ).is_equal_to(123)
-    assert_that(
-        JINJA_ENV.from_string("{{ storedResult.my_var }}").render(storedResult=store)
-    ).is_equal_to(123)
+    assert_that(JINJA_ENV.from_string("{{ '123' | int | store('my_var') }}").render(storedResult=store)).is_equal_to(123)
+    assert_that(JINJA_ENV.from_string("{{ storedResult.my_var }}").render(storedResult=store)).is_equal_to(123)
 
     with pytest.raises(ItemNotStoredError):
-        JINJA_ENV.from_string("{{ storedResult.non_existent }}").render(
-            storedResult=store
-        )
+        JINJA_ENV.from_string("{{ storedResult.non_existent }}").render(storedResult=store)
