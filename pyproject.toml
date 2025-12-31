@@ -1,9 +1,18 @@
 [project]
 name = "pytest-resttest"
 version = "0.1.0"
-description = ""
+description = "A REST API testing framework for Python, as plugin for pytest. Uses simple and readable YAML files for specifying test cases."
 authors = [
-    { name = "michal.kuchta", email = "michal.kuchta@firma.seznam.cz" }
+    { name = "Michal Kuchta", email = "niximor@gmail.com" }
+]
+license = "MIT"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "Topic :: Software Development :: Testing",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
 ]
 readme = "README.md"
 requires-python = ">=3.13,<4.0.0"
@@ -19,6 +28,11 @@ dependencies = [
     "asgi-lifespan (>=2.1.0,<3.0.0)",
     "orjson (>=3.11.5,<4.0.0)",
 ]
+
+[tool.poetry.urls]
+Homepage = "https://gitlab.com/gcm-cz/pytest-resttest"
+Repository = "https://gitlab.com/gcm-cz/pytest-resttest"
+Issues = "https://gitlab.com/gcm-cz/pytest-resttest/-/issues"
 
 [project.entry-points.pytest11]
 myproject = "pytest_resttest.pytest_hooks"
