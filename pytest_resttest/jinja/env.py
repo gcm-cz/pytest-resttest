@@ -59,4 +59,4 @@ Environment.template_class = Template  # type: ignore[attr-defined]  # it is the
 
 
 # Jinja2 environment for the resttest.
-JINJA_ENV = Environment(undefined=StrictUndefined)
+JINJA_ENV = Environment(undefined=StrictUndefined, enable_async=True)

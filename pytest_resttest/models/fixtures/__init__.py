@@ -1,3 +1,3 @@
-from . import clean_db
+from . import clean_db, evaluate
 
-__all__ = ["clean_db"]
+__all__ = ["clean_db", "evaluate"]

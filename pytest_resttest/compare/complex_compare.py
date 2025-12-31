@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date, datetime
 from typing import Any, Generic, Sequence, TypeVar
 
 from assertpy import assert_that
@@ -286,7 +287,9 @@ class MissingType:
 Missing = MissingType()
 
 
-def compare_dicts_v2(expected: dict[str, Any], actual: Any, partial_content: bool, context: dict[str, Any]) -> CompareResult:
+async def compare_dicts_v2(
+    expected: dict[str, Any], actual: Any, partial_content: bool, context: dict[str, Any]
+) -> CompareResult:
     """
     Compare two dictionaries, recursively.
     """
@@ -328,7 +331,7 @@ def compare_dicts_v2(expected: dict[str, Any], actual: Any, partial_content: boo
             )
 
         else:
-            compare_response = complex_compare_v2(
+            compare_response = await complex_compare_v2(
                 expected[key],
                 actual[key],
                 partial_content,
@@ -356,7 +359,7 @@ def compare_dicts_v2(expected: dict[str, Any], actual: Any, partial_content: boo
     return result
 
 
-def compare_unsorted_lists_v2(
+async def compare_unsorted_lists_v2(
     expected: Unsorted, actual: Sequence[Any], partial_content: bool, context: dict[str, Any]
 ) -> CompareResult:
     """
@@ -381,7 +384,7 @@ def compare_unsorted_lists_v2(
             continue
 
         for j, actual_value in enumerate(actual):
-            compare_response = complex_compare_v2(value, actual_value, partial_content, context)
+            compare_response = await complex_compare_v2(value, actual_value, partial_content, context)
             errors = compare_response.total_errors
 
             if min_errors is None or errors < min_errors:
@@ -424,7 +427,7 @@ def compare_unsorted_lists_v2(
     return result
 
 
-def compare_lists_v2(expected: Sequence[Any], actual: Any, partial_content: bool, context: dict[str, Any]) -> CompareResult:
+async def compare_lists_v2(expected: Sequence[Any], actual: Any, partial_content: bool, context: dict[str, Any]) -> CompareResult:
     """
     Compare two lists, recursively.
     """
@@ -437,12 +440,12 @@ def compare_lists_v2(expected: Sequence[Any], actual: Any, partial_content: bool
         )
 
     if isinstance(expected, Unsorted):
-        return compare_unsorted_lists_v2(expected, actual, partial_content, context)
+        return await compare_unsorted_lists_v2(expected, actual, partial_content, context)
 
     result = CompareResultComplex[CompareListItem]()
 
     for i in range(0, max(len(expected), len(actual))):
-        compare_response = complex_compare_v2(
+        compare_response = await complex_compare_v2(
             expected[i] if i < len(expected) else Missing,
             actual[i] if i < len(actual) else Missing,
             partial_content,
@@ -470,7 +473,46 @@ def compare_lists_v2(expected: Sequence[Any], actual: Any, partial_content: bool
     return result
 
 
-def complex_compare_v2(
+async def compare_specific_types(expected: Any, actual: Any) -> CompareResult:
+    """
+    Compare specific types of results.
+    """
+
+    # Datetime must be first, as datetime is also instance of date.
+    if isinstance(expected, datetime):
+        try:
+            result = await evaluate_jinja("{{ value | datetime == expected }}", {"value": actual, "expected": expected})
+            return CompareResultSimple(
+                expected=CompareLine(value=expected),
+                actual=CompareLine(value=actual),
+                error=not result,
+            )
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            return CompareResultSimple(
+                error=True,
+                expected=CompareLine(value=expected),
+                actual=CompareLine(value=actual, description=f"Error evaluating date comparison: {exc!s}"),
+            )
+
+    if isinstance(expected, date):
+        try:
+            result = await evaluate_jinja("{{ value | date == expected }}", {"value": actual, "expected": expected})
+            return CompareResultSimple(
+                expected=CompareLine(value=expected),
+                actual=CompareLine(value=actual),
+                error=not result,
+            )
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            return CompareResultSimple(
+                error=True,
+                expected=CompareLine(value=expected),
+                actual=CompareLine(value=actual, description=f"Error evaluating date comparison: {exc!s}"),
+            )
+
+    raise ValueError(f"Unsupported expected type: {type(expected).__name__}")
+
+
+async def complex_compare_v2(
     expected: Any,
     actual: Any,
     partial_content: bool,
@@ -485,7 +527,7 @@ def complex_compare_v2(
     original_expected = expected
     if isinstance(expected, str) and is_template_string(expected):
         try:
-            expected = evaluate_jinja(
+            expected = await evaluate_jinja(
                 expected,
                 {
                     **context,
@@ -543,15 +585,15 @@ def complex_compare_v2(
         )
 
     if isinstance(expected, dict):
-        return compare_dicts_v2(expected, actual, partial_content, context)
+        return await compare_dicts_v2(expected, actual, partial_content, context)
 
     if isinstance(expected, Sequence) and not isinstance(expected, (str, bytes)):
-        return compare_lists_v2(expected, actual, partial_content, context)
+        return await compare_lists_v2(expected, actual, partial_content, context)
 
-    raise ValueError(f"Unsupported expected type: {type(expected).__name__}")
+    return await compare_specific_types(expected, actual)
 
 
-def compare_dicts(
+async def compare_dicts(
     expected: dict[str, Any], actual: Any, partial_content: bool, context: dict[str, Any], path: str = ""
 ) -> list[str]:
     """Compare two dictionaries, recursively."""
@@ -569,7 +611,7 @@ def compare_dicts(
             continue
 
         errors.extend(
-            complex_compare(
+            await complex_compare(
                 value,
                 actual[key],
                 partial_content,
@@ -586,7 +628,7 @@ def compare_dicts(
     return errors
 
 
-def compare_unsorted_lists(
+async def compare_unsorted_lists(
     expected: Unsorted,
     actual: Sequence[Any],
     partial_content: bool,
@@ -609,7 +651,7 @@ def compare_unsorted_lists(
             continue
 
         for j, actual_value in enumerate(actual):
-            err = complex_compare(value, actual_value, partial_content, context, f"{path}[{i}]")
+            err = await complex_compare(value, actual_value, partial_content, context, f"{path}[{i}]")
             if min_errors is None or len(err) < len(min_errors):
                 min_errors = err
                 min_idx = j
@@ -632,7 +674,7 @@ def compare_unsorted_lists(
     return errors
 
 
-def compare_lists(
+async def compare_lists(
     expected: Sequence[Any],
     actual: Any,
     partial_content: bool,
@@ -653,16 +695,16 @@ def compare_lists(
         return errors
 
     if isinstance(expected, Unsorted):
-        errors.extend(compare_unsorted_lists(expected, actual, partial_content, context, path))
+        errors.extend(await compare_unsorted_lists(expected, actual, partial_content, context, path))
 
     else:
         for i, value in enumerate(expected):
-            errors.extend(complex_compare(value, actual[i], partial_content, context, f"{path}[{i}]"))
+            errors.extend(await complex_compare(value, actual[i], partial_content, context, f"{path}[{i}]"))
 
     return errors
 
 
-def complex_compare(
+async def complex_compare(
     expected: Any,
     actual: Any,
     partial_content: bool,
@@ -687,7 +729,7 @@ def complex_compare(
     if isinstance(expected, str) and is_template_string(expected):
         original_expected = expected
         try:
-            expected = evaluate_jinja(
+            expected = await evaluate_jinja(
                 expected,
                 {
                     **context,
@@ -706,10 +748,10 @@ def complex_compare(
             return [f"{prefix}Error evaluating template {original_expected!r}: {exc!s}"]
 
     if isinstance(expected, dict):
-        errors.extend(compare_dicts(expected, actual, partial_content, context, path))
+        errors.extend(await compare_dicts(expected, actual, partial_content, context, path))
 
     elif isinstance(expected, Sequence) and not isinstance(expected, (str, bytes)):
-        errors.extend(compare_lists(expected, actual, partial_content, context, path))
+        errors.extend(await compare_lists(expected, actual, partial_content, context, path))
 
     else:
         try:
@@ -724,7 +766,7 @@ def complex_compare(
     return errors
 
 
-def assert_complex(
+async def assert_complex(
     expected: Any,
     actual: Any,
     partial_content: bool,
@@ -738,6 +780,6 @@ def assert_complex(
       response are validated, the rest is ignored.
     :param context: Context for Jinja evaluation. Used to evaluate Jinja expressions in the expected response.
     """
-    result = complex_compare_v2(expected, actual, partial_content, context)
+    result = await complex_compare_v2(expected, actual, partial_content, context)
     if result.total_errors > 0:
         raise AssertionError(result.format())

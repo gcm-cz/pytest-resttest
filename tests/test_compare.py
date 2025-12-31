@@ -1,7 +1,9 @@
+import pytest
+
 from pytest_resttest.compare.complex_compare import CompareResultSimple
 
 
-def test_compare_partial_list():
+def test_compare_partial_list() -> None:
     from pytest_resttest.compare.partial import PartialList, Unsorted
 
     # Test PartialList
@@ -15,24 +17,26 @@ def test_compare_partial_list():
     assert unsorted_list != [4, 5]  # Should fail as it does not contain all items
 
 
-def test_complex_compare_partial_list():
+@pytest.mark.asyncio
+async def test_complex_compare_partial_list() -> None:
     from pytest_resttest.compare.complex_compare import complex_compare
     from pytest_resttest.compare.partial import PartialList
 
     expected = PartialList([1, 2, 3])
     actual = [1, 2, 3, 4]
 
-    errors = complex_compare(expected, actual, False, {}, "")
+    errors = await complex_compare(expected, actual, False, {}, "")
     assert not errors, f"Expected no errors, got: {errors}"
 
     actual = [1, 2]
-    errors = complex_compare(expected, actual, False, {}, "")
+    errors = await complex_compare(expected, actual, False, {}, "")
     assert errors, "Expected errors when actual does not match expected PartialList"
 
 
-def test_v2_list_to_str():
+@pytest.mark.asyncio
+async def test_v2_list_to_str() -> None:
     from pytest_resttest.compare.complex_compare import complex_compare_v2
 
-    result = complex_compare_v2([1, 2, 3], "hello", False, {})
+    result = await complex_compare_v2([1, 2, 3], "hello", False, {})
     assert result.total_errors > 0
     assert isinstance(result, CompareResultSimple)

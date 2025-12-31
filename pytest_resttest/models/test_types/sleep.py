@@ -28,7 +28,7 @@ class SleepTest(BaseTest):
             exit_stack (AsyncExitStack): The async exit stack for cleanup.
             context (dict[str, Any]): Context dictionary for passing data between tests.
         """
-        sleep = evaluate_jinja(self.sleep, context) if isinstance(self.sleep, str) else self.sleep
+        sleep = await evaluate_jinja(self.sleep, context) if isinstance(self.sleep, str) else self.sleep
 
         if not isinstance(sleep, (int, float)):
             raise TypeError(f"Expected sleep duration to be int or float, got {type(sleep).__name__}")

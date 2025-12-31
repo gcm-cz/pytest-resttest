@@ -15,8 +15,8 @@ class ASGITarget(BaseModel):
 Loc: TypeAlias = list[str | int]
 
 ScalarType: TypeAlias = str | int | float | bool
-Headers: TypeAlias = Jinja[dict[str, Jinja[ScalarType] | list[Jinja[ScalarType]]] | list[tuple[str, Jinja[ScalarType]]]]
-Cookies: TypeAlias = Jinja[dict[str, Jinja[ScalarType] | list[Jinja[ScalarType]]] | list[tuple[str, Jinja[ScalarType]]]]
-Query: TypeAlias = Jinja[dict[str, Jinja[ScalarType] | list[Jinja[ScalarType]]] | list[tuple[str, Jinja[ScalarType]]]]
+Headers: TypeAlias = Jinja[dict[str, Jinja[ScalarType | None] | list[Jinja[ScalarType]]] | list[tuple[str, Jinja[ScalarType]]]]
+Cookies: TypeAlias = Jinja[dict[str, Jinja[ScalarType | None] | list[Jinja[ScalarType]]] | list[tuple[str, Jinja[ScalarType]]]]
+Query: TypeAlias = Jinja[dict[str, Jinja[ScalarType | None] | list[Jinja[ScalarType]]] | list[tuple[str, Jinja[ScalarType]]]]
 
-HttpTarget: TypeAlias = AnyHttpUrl | ASGITarget
+HttpTarget: TypeAlias = AnyHttpUrl | ASGITarget | str

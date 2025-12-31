@@ -3,7 +3,7 @@ name = "pytest-resttest"
 version = "0.1.0"
 description = ""
 authors = [
-    {name = "michal.kuchta",email = "michal.kuchta@firma.seznam.cz"}
+    { name = "michal.kuchta", email = "michal.kuchta@firma.seznam.cz" }
 ]
 readme = "README.md"
 requires-python = ">=3.13,<4.0.0"
@@ -17,6 +17,7 @@ dependencies = [
     "assertpy (>=1.1,<2.0)",
     "isodate (>=0.7.2,<0.8.0)",
     "asgi-lifespan (>=2.1.0,<3.0.0)",
+    "orjson (>=3.11.5,<4.0.0)",
 ]
 
 [project.entry-points.pytest11]
@@ -53,6 +54,9 @@ enable = [
 load-plugins = [
     "pylint.extensions.no_self_use",
 ]
+extension-pkg-allow-list = [
+    "orjson"
+]
 
 [tool.mypy]
 # more informative output
@@ -83,22 +87,22 @@ line-length = 130
 [tool.ruff.lint]
 # see https://docs.astral.sh/ruff/rules/ for more information about what checks each option adds
 select = [
-    "F",     # pyflakes
-    "E",     # pycodestyle (former pep8) error
-    "W",     # pycodestyle (former pep8) warning
-    "I",     # isort
-    "N",     # pep8-naming
-    "RUF",   # RUFF's own rules
-    "B",     # flake8-bugbear
-    "S",     # flake8-bandit
-    "A",     # flake8-builtins
+    "F", # pyflakes
+    "E", # pycodestyle (former pep8) error
+    "W", # pycodestyle (former pep8) warning
+    "I", # isort
+    "N", # pep8-naming
+    "RUF", # RUFF's own rules
+    "B", # flake8-bugbear
+    "S", # flake8-bandit
+    "A", # flake8-builtins
     "ASYNC", # flake8-async
-    "DTZ",   # flake8-datetimez
-    "YTT",   # flake8-annotations
-    "C4",    # flake8-comprehension
-    "G",     # flake8-logging-format
+    "DTZ", # flake8-datetimez
+    "YTT", # flake8-annotations
+    "C4", # flake8-comprehension
+    "G", # flake8-logging-format
 ]
 ignore = [
-    "N818",  # https://docs.astral.sh/ruff/rules/error-suffix-on-exception-name/
-    "S608",  # https://docs.astral.sh/ruff/rules/hardcoded-sql-expression/
+    "N818", # https://docs.astral.sh/ruff/rules/error-suffix-on-exception-name/
+    "S608", # https://docs.astral.sh/ruff/rules/hardcoded-sql-expression/
 ]

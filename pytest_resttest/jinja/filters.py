@@ -16,6 +16,9 @@ def filter_datetime(value: Any) -> datetime:
     """
     Jinja2 filter to convert a value to a datetime object.
     """
+    if isinstance(value, datetime):
+        return value
+
     return isodate.isodatetime.parse_datetime(value)
 
 
@@ -23,6 +26,9 @@ def filter_date(value: Any) -> date:
     """
     Jinja2 filter to convert a value to a date object.
     """
+    if isinstance(value, date):
+        return value
+
     return isodate.isodates.parse_date(value)
 
 
@@ -30,6 +36,9 @@ def filter_time(value: Any) -> time:
     """
     Jinja2 filter to convert a value to a time object.
     """
+    if isinstance(value, time):
+        return value
+
     return isodate.isotime.parse_time(value)
 
 
@@ -37,6 +46,9 @@ def filter_timedelta(value: Any) -> timedelta:
     """
     Jinja2 filter to convert a value to a timedelta object.
     """
+    if isinstance(value, timedelta):
+        return value
+
     if isinstance(value, (int, float)):
         return timedelta(seconds=value)
 

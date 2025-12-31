@@ -11,7 +11,7 @@ def is_template_string(maybe_template: str) -> bool:
     return "{" in maybe_template and ("{%" in maybe_template or "{{" in maybe_template or "{#" in maybe_template)
 
 
-def evaluate_jinja(template: str, context: Mapping[str, Any] | None = None) -> Any:
+async def evaluate_jinja(template: str, context: Mapping[str, Any] | None = None) -> Any:
     """
     Evaluate value via jinja2, with optional context.
     """
@@ -22,7 +22,7 @@ def evaluate_jinja(template: str, context: Mapping[str, Any] | None = None) -> A
     if context is None:
         context = {}
 
-    rendered = JINJA_ENV.from_string(template).render(**context)
+    rendered = await JINJA_ENV.from_string(template).render_async(**context)
 
     if isinstance(rendered, Undefined):
         # pylint: disable=protected-access
@@ -31,7 +31,7 @@ def evaluate_jinja(template: str, context: Mapping[str, Any] | None = None) -> A
     return rendered
 
 
-def evaluate_jinja_recursive(
+async def evaluate_jinja_recursive(
     template: str | dict[str, Any] | list[Any] | Any, context: dict[str, Any] | None = None, loc: list[str | int] | None = None
 ) -> Any:
     """
@@ -46,7 +46,7 @@ def evaluate_jinja_recursive(
 
     if isinstance(template, str):
         try:
-            return evaluate_jinja(template, context)
+            return await evaluate_jinja(template, context)
         except Exception as exc:
             raise TestMalformed([JinjaEvaluateError(loc=loc, msg=str(exc), input=template)]) from exc
 
@@ -57,7 +57,7 @@ def evaluate_jinja_recursive(
 
         for k, v in template.items():
             try:
-                out_dict[k] = evaluate_jinja_recursive(v, context, [*loc, k])
+                out_dict[k] = await evaluate_jinja_recursive(v, context, [*loc, k])
             except TestMalformed as exc:
                 errors.extend(exc.errors)
 
@@ -71,7 +71,7 @@ def evaluate_jinja_recursive(
 
         for idx, item in enumerate(template):
             try:
-                out_list.append(evaluate_jinja_recursive(item, context, [*loc, idx]))
+                out_list.append(await evaluate_jinja_recursive(item, context, [*loc, idx]))
             except TestMalformed as exc:
                 errors.extend(exc.errors)
 

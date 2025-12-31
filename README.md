@@ -131,6 +131,17 @@ Predefined fixture that can be used to cleanup the database before or after the 
   - `after`: The fixture is executed after the test suite.
   - `both`: The fixture is executed both before and after the test suite.
 
+### `fixtures::Evaluate`
+
+Predefined fixture that can be used to evaluate Jinja2 expressions before the test suite execution. Intended use-case
+is to pre-fill some values in the test suite's `storedResult`, that can then be used in the tests.
+
+### Parameters
+
+- `template` (required)
+
+    The Jinja2 template to be evaluated.
+
 #### Custom fixtures
 
 You can programatically define your own fixtures in Python code and register them with the `pytest-resttest` framework.
@@ -332,6 +343,8 @@ headers:
     - header value 2 
 ```
 
+When headers are also specified in default suite configuration as mapping, 
+
 or as a list of tuples:
 ```yaml
 headers:
@@ -494,6 +507,29 @@ Waits for a specified amount of seconds. Always succeeds.
 
 The amount of seconds to wait. Can be a floating point number to specify sub-second precision.
 
+
+### `tests::evaluate`
+
+Evaluates a Jinja2 template and compare it with desired result (which also can be template).
+
+#### `tests::evaluate:template` (required)
+
+The Jinja2 template to be evaluated.
+
+#### `tests::evaluate:result` (required)
+
+The desired result of the template evaluation. If the actual result does not match this value, the test will fail.
+
+```yaml
+template: |-
+    {% set total = 0 %}
+    {% for i in range(1, 6) %}
+        {% set total = total + i %}
+    {% endfor %}
+    {{ total }}
+result: 15
+```
+
 ### Custom test types
 
 You can programatically define your own test type in a Python code and register them within the `pytest-resttest` framework.
@@ -624,6 +660,7 @@ extensions are available:
 - `random(alphabet: str[], length: int=1)` - Returns string consisting of randomly selected items from specified sequence.
   Usage: `{{ random(['a', 'b', 'c'], 5) }}`. This will return a random sequence consisting of 5 characters, each
   randomly selected from the list `['a', 'b', 'c']`. The result is a string of length 5, e.g. `abacb`.
+- `assert_that` - `assert_that` function from the `assertpy` library.
 
 ### Tests
 

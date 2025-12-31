@@ -23,5 +23,6 @@ from pytest_resttest.jinja import evaluate_jinja
         ("{% set test = 1 %}{{ test }}", 1, {}),
     ),
 )
-def test_basic_jinja_in_dynamic_value(input_value, expected_result, stored_results):
-    assert_that(evaluate_jinja(input_value, {"storedResult": stored_results})).is_equal_to(expected_result)
+@pytest.mark.asyncio
+async def test_basic_jinja_in_dynamic_value(input_value, expected_result, stored_results) -> None:
+    assert_that(await evaluate_jinja(input_value, {"storedResult": stored_results})).is_equal_to(expected_result)

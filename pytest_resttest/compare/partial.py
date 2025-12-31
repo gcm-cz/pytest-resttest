@@ -1,3 +1,4 @@
+import asyncio
 from typing import Any, ClassVar, Self
 
 from ruamel.yaml import Constructor, Node, Representer, SequenceNode
@@ -13,7 +14,7 @@ class Unsorted(list[Any]):
         # pylint: disable=import-outside-toplevel, cyclic-import
         from pytest_resttest.compare.complex_compare import complex_compare
 
-        errors = complex_compare(self, other, False, {}, "")
+        errors = asyncio.run(complex_compare(self, other, False, {}, ""))
         return not errors
 
     def __repr__(self) -> str:
@@ -46,7 +47,7 @@ class PartialList(Unsorted):
         # pylint: disable=import-outside-toplevel, cyclic-import
         from pytest_resttest.compare.complex_compare import complex_compare
 
-        errors = complex_compare(self, other, False, {}, "")
+        errors = asyncio.run(complex_compare(self, other, False, {}, ""))
         return not errors
 
     def __repr__(self) -> str:

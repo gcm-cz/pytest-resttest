@@ -3,11 +3,11 @@ from abc import ABC
 from contextlib import AsyncExitStack
 from datetime import timezone, tzinfo
 from math import isnan
-from typing import Any, ClassVar, Self, TypeAlias
+from typing import Any, ClassVar, Literal, Self, TypeAlias
 from zoneinfo import ZoneInfo
 
-from asyncdb import TransactionContext
-from asyncdb.aiomysql import Transaction, TransactionFactory
+from asyncdb import BoolResult, TransactionContext
+from asyncdb.aiomysql import Result, Transaction, TransactionFactory
 from pydantic import Field, GetCoreSchemaHandler, model_validator
 from pydantic_core import CoreSchema, core_schema
 
@@ -111,7 +111,7 @@ class DatabaseQuery(BaseTest):
 
     target: DatabaseTarget
     queries: list[Jinja[str] | Query]
-    responses: list[Jinja[list[Jinja[list[Any] | dict[str, Any]]]]] | None = Field(default=None)
+    responses: list[Jinja[list[Jinja[list[Any] | dict[str, Any]]] | Literal[True]]] | None = Field(default=None)
 
     partial: bool = True
 
@@ -154,6 +154,49 @@ class DatabaseQuery(BaseTest):
         self.__class__.__pool_cache__[key].ensure_pool()
         return self.__class__.__pool_cache__[key].transaction()
 
+    async def _process_response(self, query_idx: int, res: Result, context: dict[str, Any]) -> list[str]:
+        errors: list[str] = []
+
+        expected_response = self.responses[query_idx]
+
+        if isinstance(expected_response, str):
+            expected_response = await evaluate_jinja(expected_response, context)
+
+        if isinstance(res, BoolResult) and isinstance(expected_response, bool):
+            if bool(res) != expected_response:
+                errors.append(f"Query {query_idx} expected boolean result {expected_response}, got {bool(res)}.")
+
+            return errors
+
+        if not isinstance(expected_response, list):
+            raise TypeError(
+                f"Expected response {query_idx} is not a list of rows. Expected a list, got {type(expected_response)}."
+            )
+
+        for row_idx, expected_row in enumerate(expected_response):
+            if isinstance(expected_row, str):
+                expected_row = await evaluate_jinja(expected_row, context)
+
+            if not isinstance(expected_row, (list, dict)):
+                raise TypeError(f"Expected row {row_idx} to be a list or dict, but got {type(expected_row)}")
+
+            if isinstance(expected_row, list):
+                row: list[Any] | dict[str, Any] = await res.fetch_list()
+            else:
+                row = await res.fetch_dict()
+
+            errors.extend(
+                await complex_compare(
+                    expected_row,
+                    row,
+                    self.partial,
+                    context,
+                    f"Query {query_idx}, row {row_idx}",
+                )
+            )
+
+        return errors
+
     async def __call__(self, suite: Suite, exit_stack: AsyncExitStack, context: dict[str, Any]) -> None:
         """
         Execute the database queries and compare the results with expected responses.
@@ -167,43 +210,12 @@ class DatabaseQuery(BaseTest):
                     query = Query(query=query)
 
                 res = await trx.query(
-                    evaluate_jinja(query.query, context),
-                    *[evaluate_jinja(arg, context) if isinstance(arg, str) else arg for arg in query.args],
+                    await evaluate_jinja(query.query, context),
+                    *[await evaluate_jinja(arg, context) if isinstance(arg, str) else arg for arg in query.args],
                 )
 
                 if self.responses is not None:
-                    expected_response = self.responses[query_idx]  # pylint: disable=unsubscriptable-object
-
-                    if isinstance(expected_response, str):
-                        expected_response = evaluate_jinja(expected_response, context)
-
-                    if not isinstance(expected_response, list):
-                        raise TypeError(
-                            f"Expected response {query_idx} is not a list of rows. Expected a list, "
-                            f"got {type(expected_response)}."
-                        )
-
-                    for row_idx, expected_row in enumerate(expected_response):
-                        if isinstance(expected_row, str):
-                            expected_row = evaluate_jinja(expected_row, context)
-
-                        if not isinstance(expected_row, (list, dict)):
-                            raise TypeError(f"Expected row {row_idx} to be a list or dict, but got {type(expected_row)}")
-
-                        if isinstance(expected_row, list):
-                            row: list[Any] | dict[str, Any] = await res.fetch_list()
-                        else:
-                            row = await res.fetch_dict()
-
-                        errors.extend(
-                            complex_compare(
-                                expected_row,
-                                row,
-                                self.partial,
-                                context,
-                                f"Query {query_idx}, row {row_idx}",
-                            )
-                        )
+                    errors.extend(await self._process_response(query_idx, res, context))
 
                 await res.close()
             await trx.commit()

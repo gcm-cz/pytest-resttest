@@ -1,4 +1,5 @@
 from datetime import date, datetime, time, timedelta, timezone
+from typing import Any
 
 import pytest
 from assertpy import assert_that
@@ -74,17 +75,19 @@ from pytest_resttest.lib.stored_result import ItemNotStoredError, StoredResult
         ("{{ ('a=b&c=d&a=e' | qs).a }}", {}, ["b", "e"]),
     ),
 )
-def test_jinja_environment(template, context, expected_rendered) -> None:
+@pytest.mark.asyncio
+async def test_jinja_environment(template: str, context: dict[str, Any], expected_rendered: Any) -> None:
     """
     Test that the Jinja environment is correctly set up and can render templates.
     """
-    assert_that(JINJA_ENV.from_string(template).render(**context)).is_equal_to(expected_rendered)
+    assert_that(await JINJA_ENV.from_string(template).render_async(**context)).is_equal_to(expected_rendered)
 
 
-def test_jinja_store() -> None:
+@pytest.mark.asyncio
+async def test_jinja_store() -> None:
     store = StoredResult()
-    assert_that(JINJA_ENV.from_string("{{ '123' | int | store('my_var') }}").render(storedResult=store)).is_equal_to(123)
-    assert_that(JINJA_ENV.from_string("{{ storedResult.my_var }}").render(storedResult=store)).is_equal_to(123)
+    assert_that(await JINJA_ENV.from_string("{{ '123' | int | store('my_var') }}").render_async(storedResult=store)).is_equal_to(123)
+    assert_that(await JINJA_ENV.from_string("{{ storedResult.my_var }}").render_async(storedResult=store)).is_equal_to(123)
 
     with pytest.raises(ItemNotStoredError):
-        JINJA_ENV.from_string("{{ storedResult.non_existent }}").render(storedResult=store)
+        await JINJA_ENV.from_string("{{ storedResult.non_existent }}").render_async(storedResult=store)

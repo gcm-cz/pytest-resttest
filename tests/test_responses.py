@@ -75,7 +75,8 @@ def test_jinja_in_response_succeeds(expected, real):
         ),
     ),
 )
-def test_jinja_in_response_fails(expected, real):
+@pytest.mark.asyncio
+async def test_jinja_in_response_fails(expected, real) -> None:
     stored_results = {
         "id": 1234,
         "a": "a",
@@ -83,7 +84,7 @@ def test_jinja_in_response_fails(expected, real):
     }
 
     with pytest.raises(AssertionError):
-        assert_complex(
+        await assert_complex(
             expected,
             real,
             partial_content=True,
@@ -94,9 +95,10 @@ def test_jinja_in_response_fails(expected, real):
         )
 
 
-def test_jinja_undefined():
+@pytest.mark.asyncio
+async def test_jinja_undefined() -> None:
     with pytest.raises(AssertionError, match="'undefined_variable' is undefined"):
-        assert_complex(
+        await assert_complex(
             {"hello": "{{ undefined_variable }}"},
             {"hello": "world"},
             partial_content=True,
