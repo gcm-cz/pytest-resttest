@@ -131,5 +131,5 @@ class YamlTest(pytest.Item):
 def pytest_collect_file(parent: pytest.Item, file_path: PosixPath) -> YamlFile | None:
     """Collect pytest files."""
     if file_path.suffix == ".yaml" and file_path.name.startswith("test_"):
-        return YamlFile.from_parent(parent, fspath=file_path)
+        return YamlFile.from_parent(parent, path=file_path)
     return None
