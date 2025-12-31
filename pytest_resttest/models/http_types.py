@@ -1,5 +1,3 @@
-from typing import TypeAlias
-
 from pydantic import AnyHttpUrl
 
 from pytest_resttest.models.base import BaseModel
@@ -12,11 +10,11 @@ class ASGITarget(BaseModel):
     app: str
 
 
-Loc: TypeAlias = list[str | int]
+type Loc = list[str | int]
 
-ScalarType: TypeAlias = str | int | float | bool
-Headers: TypeAlias = Jinja[dict[str, Jinja[ScalarType | None] | list[Jinja[ScalarType]]] | list[tuple[str, Jinja[ScalarType]]]]
-Cookies: TypeAlias = Jinja[dict[str, Jinja[ScalarType | None] | list[Jinja[ScalarType]]] | list[tuple[str, Jinja[ScalarType]]]]
-Query: TypeAlias = Jinja[dict[str, Jinja[ScalarType | None] | list[Jinja[ScalarType]]] | list[tuple[str, Jinja[ScalarType]]]]
+type ScalarType = str | int | float | bool
+type Headers = Jinja[dict[str, Jinja[ScalarType | None] | list[Jinja[ScalarType]]] | list[tuple[str, Jinja[ScalarType]]]]
+type Cookies = Jinja[dict[str, Jinja[ScalarType | None] | list[Jinja[ScalarType]]] | list[tuple[str, Jinja[ScalarType]]]]
+type Query = Jinja[dict[str, Jinja[ScalarType | None] | list[Jinja[ScalarType]]] | list[tuple[str, Jinja[ScalarType]]]]
 
-HttpTarget: TypeAlias = AnyHttpUrl | ASGITarget | str
+type HttpTarget = AnyHttpUrl | ASGITarget | str

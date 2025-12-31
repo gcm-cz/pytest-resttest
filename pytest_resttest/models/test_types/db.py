@@ -1,9 +1,9 @@
 import importlib
 from abc import ABC
 from contextlib import AsyncExitStack
-from datetime import timezone, tzinfo
+from datetime import UTC, tzinfo
 from math import isnan
-from typing import Any, ClassVar, Literal, Self, TypeAlias
+from typing import Any, ClassVar, Literal, Self
 from zoneinfo import ZoneInfo
 
 from asyncdb import BoolResult, TransactionContext
@@ -87,10 +87,10 @@ class MySQLConfig(BaseModel):
     write_timeout: int | None = None
     wait_timeout: int | None = None
     remote_app: str | None = None
-    timezone: tzinfo_pydantic = Field(default=timezone.utc)  # type: ignore[assignment]
+    timezone: tzinfo_pydantic = Field(default=UTC)  # type: ignore[assignment]
 
 
-DatabaseTarget: TypeAlias = ImportDatabaseTarget | MySQLConfig
+type DatabaseTarget = ImportDatabaseTarget | MySQLConfig
 
 
 class Query(BaseModel):
@@ -155,9 +155,12 @@ class DatabaseQuery(BaseTest):
         return self.__class__.__pool_cache__[key].transaction()
 
     async def _process_response(self, query_idx: int, res: Result, context: dict[str, Any]) -> list[str]:
+        if self.responses is None:
+            return []
+
         errors: list[str] = []
 
-        expected_response = self.responses[query_idx]
+        expected_response = self.responses[query_idx]  # pylint: disable=unsubscriptable-object
 
         if isinstance(expected_response, str):
             expected_response = await evaluate_jinja(expected_response, context)
@@ -214,8 +217,7 @@ class DatabaseQuery(BaseTest):
                     *[await evaluate_jinja(arg, context) if isinstance(arg, str) else arg for arg in query.args],
                 )
 
-                if self.responses is not None:
-                    errors.extend(await self._process_response(query_idx, res, context))
+                errors.extend(await self._process_response(query_idx, res, context))
 
                 await res.close()
             await trx.commit()

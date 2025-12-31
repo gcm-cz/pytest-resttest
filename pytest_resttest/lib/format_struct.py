@@ -1,4 +1,5 @@
-from typing import Any, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 
 def format_struct(data: Any, indent: int = 0) -> list[str]:

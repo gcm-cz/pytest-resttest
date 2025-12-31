@@ -4,7 +4,7 @@ import os
 import re
 from collections.abc import Iterable
 from io import StringIO
-from typing import Any, Literal, TypeAlias
+from typing import Any, Literal
 
 from termcolor import RESET
 from termcolor import colored as termcolor_colored
@@ -13,8 +13,7 @@ from pytest_resttest.lib.yaml import YAML
 
 ansi_escape = re.compile(r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
 
-
-Colors: TypeAlias = Literal[
+type Colors = Literal[
     "black",
     "red",
     "green",
@@ -33,7 +32,7 @@ Colors: TypeAlias = Literal[
     "light_cyan",
 ]
 
-Highlights: TypeAlias = Literal[
+type Highlights = Literal[
     "on_black",
     "on_red",
     "on_green",
@@ -52,7 +51,7 @@ Highlights: TypeAlias = Literal[
     "on_light_cyan",
 ]
 
-Attributes: TypeAlias = Literal["bold", "dark", "underline", "blink", "reverse", "concealed"]
+type Attributes = Literal["bold", "dark", "underline", "blink", "reverse", "concealed"]
 
 
 def colored(

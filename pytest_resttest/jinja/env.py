@@ -1,12 +1,13 @@
+from collections.abc import Iterable
 from itertools import chain, islice
 from types import GeneratorType
-from typing import Any, Iterable, Optional
+from typing import Any
 
 from jinja2 import StrictUndefined
 from jinja2.nativetypes import NativeCodeGenerator, NativeEnvironment, NativeTemplate
 
 
-def native_concat(values: Iterable[Any]) -> Optional[Any]:
+def native_concat(values: Iterable[Any]) -> Any | None:
     """
     Return a native Python type from the list of compiled nodes. If
     the result is a single node, its value is returned. Otherwise, the

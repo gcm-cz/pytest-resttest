@@ -1,5 +1,6 @@
+from collections.abc import Iterable
 from datetime import date, datetime, time, timedelta
-from typing import Any, Iterable
+from typing import Any
 
 from pytest_resttest.jinja.env import JINJA_ENV
 from pytest_resttest.jinja.filters import (

@@ -1,5 +1,6 @@
+from collections.abc import AsyncGenerator
 from contextlib import AsyncExitStack
-from typing import Any, AsyncGenerator
+from typing import Any
 
 from pydantic import Field
 

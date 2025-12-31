@@ -157,7 +157,7 @@ class PartialSuite(BaseModel):
             current_cwd = os.getcwd()
             os.chdir(os.path.dirname(filename))
             try:
-                with open(filename, "r", encoding="utf-8") as f:
+                with open(filename, encoding="utf-8") as f:
                     data = YAML().load(f)
                     return suite_class.model_validate(data)
             finally:

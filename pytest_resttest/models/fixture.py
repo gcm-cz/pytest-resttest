@@ -1,13 +1,12 @@
 from __future__ import annotations
 
+from collections.abc import AsyncGenerator
 from contextlib import AsyncExitStack
 from enum import Enum, auto
 from typing import (
     TYPE_CHECKING,
     Any,
-    AsyncGenerator,
     Protocol,
-    TypeAlias,
     TypeVar,
     runtime_checkable,
 )
@@ -79,14 +78,14 @@ class TestLevelFixtureWithParams(Protocol[FixtureParamsT_contra]):
     ) -> AsyncGenerator[Any, Any]: ...
 
 
-Fixture: TypeAlias = (
+type Fixture[FixtureParamsT_contra: PydanticBaseModel] = (
     SuiteLevelFixture
     | SuiteLevelFixtureWithParams[FixtureParamsT_contra]
     | TestLevelFixture
     | TestLevelFixtureWithParams[FixtureParamsT_contra]
 )
-FixtureWithoutParams: TypeAlias = SuiteLevelFixture | TestLevelFixture
-FixtureWithParams: TypeAlias = (
+type FixtureWithoutParams = SuiteLevelFixture | TestLevelFixture
+type FixtureWithParams[FixtureParamsT_contra: PydanticBaseModel] = (
     SuiteLevelFixtureWithParams[FixtureParamsT_contra] | TestLevelFixtureWithParams[FixtureParamsT_contra]
 )
 

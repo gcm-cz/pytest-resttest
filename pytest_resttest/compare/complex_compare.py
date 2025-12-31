@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import date, datetime
-from typing import Any, Generic, Sequence, TypeVar
+from typing import Any
 
 from assertpy import assert_that
 from pydantic import BaseModel, Field
@@ -139,10 +140,7 @@ class CompareResultSimple(CompareResult):
         return max(lengths) if lengths else 0
 
 
-ItemTypeT = TypeVar("ItemTypeT", bound=CompareResult)
-
-
-class CompareResultComplex(CompareResult, Generic[ItemTypeT]):
+class CompareResultComplex[ItemTypeT: CompareResult](CompareResult):
     """
     Result of comparison of complex types.
     """
@@ -205,7 +203,7 @@ class CompareListItemSimple(CompareListItem, CompareResultSimple):
         return super().format(indent=indent + 2)  # account for "- " prefix
 
 
-class CompareListItemComplex(CompareListItem, CompareResultComplex[ItemTypeT]):
+class CompareListItemComplex[ItemTypeT: CompareResult](CompareListItem, CompareResultComplex[ItemTypeT]):
     """
     Comparison result of a complex item in a list.
     """
@@ -262,7 +260,7 @@ class CompareDictKeySimple(CompareDictKey, CompareResultSimple):
         return self._format_complex(super().actual_repr)
 
 
-class CompareDictKeyComplex(CompareDictKey, CompareResultComplex[ItemTypeT]):
+class CompareDictKeyComplex[ItemTypeT: CompareResult](CompareDictKey, CompareResultComplex[ItemTypeT]):
     """
     Comparison result of a complex key in a dictionary.
     """

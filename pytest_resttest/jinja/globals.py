@@ -1,7 +1,7 @@
 import random
 import string
-from datetime import date, datetime, time, timedelta, timezone
-from typing import Sequence
+from collections.abc import Sequence
+from datetime import UTC, date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from assertpy import assert_that
@@ -22,7 +22,7 @@ def global_now() -> datetime:
     """
     Returns the current UTC datetime.
     """
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 JINJA_ENV.globals.update(

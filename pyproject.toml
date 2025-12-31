@@ -9,7 +9,7 @@ readme = "README.md"
 requires-python = ">=3.13,<4.0.0"
 dependencies = [
     "pydantic (>=2.11.7,<3.0.0)",
-    "gcm-asyncdb (>=2.1.7,<3.0.0)",
+    "gcm-asyncdb (>=2.3.0,<3.0.0)",
     "jinja2 (>=3.1.6,<4.0.0)",
     "httpx (>=0.28.1,<0.29.0)",
     "termcolor (>=3.1.0,<4.0.0)",
@@ -29,14 +29,15 @@ build-backend = "poetry.core.masonry.api"
 
 [tool.poetry.group.dev.dependencies]
 types-jinja2 = "^2.11.9"
-types-assertpy = "^1.1.0.20250502"
-pytest = "^8.4.1"
-mypy = "^1.16.1"
-ruff = "^0.12.2"
-pylint = "^3.3.7"
-fastapi = "^0.115.14"
-pytest-asyncio = "^1.0.0"
-pytest-cov = "^6.2.1"
+types-assertpy = "^1"
+pytest = "^9"
+mypy = "^1"
+ruff = "^0"
+pylint = "^4"
+fastapi = "^0"
+pytest-asyncio = "^1"
+pytest-cov = "^7"
+pylint-pydantic = "^0.4.1"
 
 
 [tool.pylint.'MESSAGES CONTROL']
@@ -47,12 +48,14 @@ disable = [
     "missing-module-docstring",
     "too-few-public-methods",
     "duplicate-code",
+    "invalid-name",
 ]
 enable = [
     "useless-suppression"
 ]
 load-plugins = [
     "pylint.extensions.no_self_use",
+    "pylint_pydantic",
 ]
 extension-pkg-allow-list = [
     "orjson"
@@ -87,6 +90,7 @@ line-length = 130
 [tool.ruff.lint]
 # see https://docs.astral.sh/ruff/rules/ for more information about what checks each option adds
 select = [
+    "UP",
     "F", # pyflakes
     "E", # pycodestyle (former pep8) error
     "W", # pycodestyle (former pep8) warning

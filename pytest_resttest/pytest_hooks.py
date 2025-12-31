@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import asyncio
 import os
+from collections.abc import Generator
 from contextlib import AsyncExitStack
 from pathlib import PosixPath
-from typing import Any, Generator, cast
+from typing import Any, cast
 
 import pytest
 from _pytest._code.code import ExceptionInfo, TerminalRepr, TracebackStyle
@@ -26,7 +27,7 @@ class YamlFile(pytest.File):
         self.rest_exit_stack: AsyncExitStack | None = None
         self.rest_context: dict[str, Any] = {}
 
-    def collect(self) -> Generator[YamlTest, None, None]:
+    def collect(self) -> Generator[YamlTest]:
         """
         Collect YAML files.
         """
