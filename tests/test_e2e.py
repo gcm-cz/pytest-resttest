@@ -5,8 +5,8 @@ from starlette.responses import Response
 
 from pytest_resttest.lib.yaml import YAML
 from pytest_resttest.models import Suite
-from pytest_resttest.models.test_types.base import BaseTest
 from pytest_resttest.reporter.base import ReporterInterface
+from pytest_resttest.test_types.base import BaseTest
 
 app = FastAPI()
 
@@ -228,7 +228,7 @@ tests:
     ],
 )
 @pytest.mark.asyncio
-async def test_e2e(suite_yaml: str):
+async def test_e2e(suite_yaml: str) -> None:
     parsed_yaml = YAML().load(suite_yaml)
     suite = Suite.model_validate(parsed_yaml)
     await suite(TestReporter())

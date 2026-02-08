@@ -1,0 +1,48 @@
+name: Suite representing basic usage of Jinja2 in tests.
+
+defaults:
+  target:
+    app: examples.jinja.server:app
+
+tests:
+  - name: Sum of two numbers
+    method: GET
+    endpoint: /sum
+    query:
+      a: "{{ 1 | store('a') }}"
+      b: "{{ 2 | store('b') }}"
+    status: 200
+    response:
+      # result of the template is compared to actually returned value.
+      a: "{{ storedResult.a }}"
+      b: "{{ storedResult.b }}"
+      sum: "{{ (storedResult.a + storedResult.b) | store('sum') }}"
+
+  - name: Use stored sum in another request
+    method: GET
+    endpoint: /sum
+    query:
+      a: "{{ storedResult.sum }}"
+      b: "{{ storedResult.sum }}"
+    status: 200
+    response:
+      # if the template evaluates as boolean, it is expected that True means the test passes and False means it fails.
+      # special variable 'value' contains the actual returned value from the response.
+      sum: "{{ value is integer and value == storedResult.sum * 2 }}"
+
+  - name: Example datetime usage
+    method: GET
+    endpoint: /clock
+    query:
+      # dates, times and datetimes are converted to ISO 8601 strings automatically
+      clock: "{{ datetime.now(tz=timezone.utc) | store('now') }}"
+    status: 200
+    response:
+      clock: "{{ storedResult.now }}"
+
+  - name: Example of using in_last.
+    method: GET
+    endpoint: /clock
+    status: 200
+    response:
+      clock: "{{ value is datetime and value is in_last(minutes=5) }}"

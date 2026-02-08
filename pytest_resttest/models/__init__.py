@@ -1,5 +1,4 @@
-from . import fixtures, test_types
-from .base import BaseModel
-from .suite import PartialSuite, Suite, SuiteDefaults
+from pytest_resttest.models.base import BaseModel
+from pytest_resttest.models.suite import PartialSuite, Suite, SuiteDefaults
 
-__all__ = ["BaseModel", "PartialSuite", "Suite", "SuiteDefaults", "fixtures", "test_types"]
+__all__ = ["BaseModel", "PartialSuite", "Suite", "SuiteDefaults"]

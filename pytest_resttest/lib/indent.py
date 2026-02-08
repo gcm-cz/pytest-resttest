@@ -14,11 +14,12 @@ def indent(text: str | list[str], prefix: str = "    ") -> str | list[str]:
     Indent each line of the given text with the specified prefix.
 
     Args:
-        text (str): The text to indent.
-        prefix (str): The string to use for indentation.
+        text: The text to indent.
+        prefix: The string to use for indentation.
 
     Returns:
-        str: The indented text.
+        The indented text.
+
     """
     if isinstance(text, list):
         return [indent(line, prefix) for line in text]

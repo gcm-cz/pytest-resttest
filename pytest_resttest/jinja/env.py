@@ -9,14 +9,18 @@ from jinja2.nativetypes import NativeCodeGenerator, NativeEnvironment, NativeTem
 
 def native_concat(values: Iterable[Any]) -> Any | None:
     """
-    Return a native Python type from the list of compiled nodes. If
-    the result is a single node, its value is returned. Otherwise, the
-    nodes are concatenated as strings.
+    Return a native Python type from the list of compiled nodes. If the result is a single node, its value is returned.
+    Otherwise, the nodes are concatenated as strings.
 
     The difference from the default Jinja2 nativetypes concat is that there is no parsing of string returned from the template
     to provide backward compatibility with pre-jinja2 tests. Non-jinja2 strings are returned as strings.
 
-    :param values: Iterable of outputs to concatenate.
+    Args:
+        values: Iterable of outputs to concatenate.
+
+    Returns:
+        The concatenated value or None if there are no values.
+
     """
     head = list(islice(values, 2))
 
@@ -57,7 +61,6 @@ class Template(NativeTemplate):
 
 # Because of cyclic dependency, we need to set the template class in the environment after it has been defined.
 Environment.template_class = Template  # type: ignore[attr-defined]  # it is there...
-
 
 # Jinja2 environment for the resttest.
 JINJA_ENV = Environment(undefined=StrictUndefined, enable_async=True)

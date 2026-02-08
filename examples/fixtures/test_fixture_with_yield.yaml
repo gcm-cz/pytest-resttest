@@ -1,0 +1,9 @@
+name: fixture with yield
+
+fixtures:
+  - fixture_with_yield
+
+tests:
+  - name: test fixture has been applied
+    template: "{{ fixtures.fixture_with_yield }}"
+    result: "yielded fixture value"

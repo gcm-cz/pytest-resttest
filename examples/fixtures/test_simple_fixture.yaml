@@ -1,0 +1,9 @@
+name: simple fixture
+
+fixtures:
+  - my_fixture
+
+tests:
+  - name: test fixture has been applied
+    template: "{{ fixtures.my_fixture }}"
+    result: "fixture value"

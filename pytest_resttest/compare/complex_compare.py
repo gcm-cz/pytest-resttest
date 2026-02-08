@@ -9,12 +9,12 @@ from pydantic import BaseModel, Field
 
 from pytest_resttest.compare.partial import PartialList, Unsorted
 from pytest_resttest.compare.repr import actual_error, actual_excessive, expected_error, format_msg, stringify_value
+from pytest_resttest.compare.types import Missing
 from pytest_resttest.jinja.evaluate import evaluate_jinja, is_template_string
 
 
 def prefix_from_path(path: str) -> str:
     """Generate a prefix for error messages based on the path."""
-
     return f"{path}: " if path else ""
 
 
@@ -22,32 +22,24 @@ def is_simple_value(value: Any) -> bool:
     """
     Decides whether value is a simple or complex type. Simple types are unstructured scalars, like str, int, float, bool or None.
     """
-
     return isinstance(value, (str, bytes, int, float, bool, type(None)))
 
 
 class CompareLine(BaseModel):
-    """
-    One line of comparison result.
-    """
+    """One line of comparison result."""
 
     value: Any
     description: str | None = None
 
 
 class CompareResult(BaseModel):
-    """
-    Base class for comparison result.
-    """
+    """Base class for comparison result."""
 
     error: bool = False
 
     @property
     def total_errors(self) -> int:
-        """
-        Returns number of total errors in the result structure.
-        """
-
+        """Returns number of total errors in the result structure."""
         if self.error:
             return 1
 
@@ -56,39 +48,24 @@ class CompareResult(BaseModel):
     def __bool__(self) -> bool:
         return self.total_errors > 0
 
-    def get_longest_line_length(self) -> int:
-        """
-        Returns longest line of the result length.
-        """
-
-        # pylint: disable=no-self-use
-
+    def get_longest_line_length(self) -> int:  # noqa: PLR6301
+        """Returns length of the longest line of the result."""
         return 0
 
-    def format(self, indent: int = 0) -> str:
-        """
-        Format the comparison result as a string.
-        """
-
-        # pylint: disable=unused-argument
-
+    def format(self, indent: int = 0) -> str:  # noqa: ARG002
+        """Format the comparison result as a string."""
         return str(self)
 
 
 class CompareResultSimple(CompareResult):
-    """
-    Simple comparison result, for simple values.
-    """
+    """Simple comparison result, for simple values."""
 
     expected: CompareLine | None = None
     actual: CompareLine | None = None
 
     @property
     def expected_repr(self) -> str:
-        """
-        Format expected value as string.
-        """
-
+        """Format expected value as string."""
         if self.expected is None:
             return "None"
 
@@ -96,16 +73,14 @@ class CompareResultSimple(CompareResult):
 
     @property
     def actual_repr(self) -> str:
-        """
-        Format actual value as string.
-        """
-
+        """Format actual value as string."""
         if self.actual is None:
             return "None"
 
         return stringify_value(self.actual.value)
 
     def format(self, indent: int = 0) -> str:
+        """Format the comparison result as a string."""
         out: list[str] = []
 
         if not self.error:
@@ -127,6 +102,7 @@ class CompareResultSimple(CompareResult):
         return self.format(self.get_longest_line_length())
 
     def get_longest_line_length(self) -> int:
+        """Returns length of the longest line of the result."""
         lengths: list[int] = []
 
         if self.expected is not None:
@@ -141,25 +117,21 @@ class CompareResultSimple(CompareResult):
 
 
 class CompareResultComplex[ItemTypeT: CompareResult](CompareResult):
-    """
-    Result of comparison of complex types.
-    """
+    """Result of comparison of complex types."""
 
     items: list[ItemTypeT] = Field(default_factory=list)
 
     @property
     def total_errors(self) -> int:
+        """Returns number of total errors in the result structure."""
         return sum(item.total_errors for item in self.items) + (1 if self.error else 0)
 
     def format(self, indent: int = 0) -> str:
-        out: list[str] = []
-
-        for item in self.items:
-            out.append(item.format(indent=indent))
-
-        return "\n".join(out)
+        """Format the comparison result as a string."""
+        return "\n".join(item.format(indent=indent) for item in self.items)
 
     def get_longest_line_length(self) -> int:
+        """Returns length of the longest line of the result."""
         lengths = [super().get_longest_line_length(), *[item.get_longest_line_length() for item in self.items]]
 
         return max(lengths) if lengths else 0
@@ -169,17 +141,13 @@ class CompareResultComplex[ItemTypeT: CompareResult](CompareResult):
 
 
 class CompareListItem(CompareResult):
-    """
-    Mixin class for comparison result of item in list.
-    """
+    """Mixin class for comparison result of item in list."""
 
     index: int
 
 
 class CompareListItemSimple(CompareListItem, CompareResultSimple):
-    """
-    Comparison result of a simple item in a list.
-    """
+    """Comparison result of a simple item in a list."""
 
     @staticmethod
     def _prefix(text: str) -> str:
@@ -193,22 +161,24 @@ class CompareListItemSimple(CompareListItem, CompareResultSimple):
 
     @property
     def expected_repr(self) -> str:
+        """Format expected value as string."""
         return self._prefix(super().expected_repr)
 
     @property
     def actual_repr(self) -> str:
+        """Format actual value as string."""
         return self._prefix(super().actual_repr)
 
     def format(self, indent: int = 0) -> str:
+        """Format the comparison result as a string."""
         return super().format(indent=indent + 2)  # account for "- " prefix
 
 
 class CompareListItemComplex[ItemTypeT: CompareResult](CompareListItem, CompareResultComplex[ItemTypeT]):
-    """
-    Comparison result of a complex item in a list.
-    """
+    """Comparison result of a complex item in a list."""
 
     def format(self, indent: int = 0) -> str:
+        """Format the comparison result as a string."""
         out: list[str] = []
         head, *tail = str(super().format(indent)).splitlines()
         out.append(f"- {head}")
@@ -217,17 +187,13 @@ class CompareListItemComplex[ItemTypeT: CompareResult](CompareListItem, CompareR
 
 
 class CompareDictKey(CompareResult):
-    """
-    Mixin class for comparison result of a key in a dictionary.
-    """
+    """Mixin class for comparison result of a key in a dictionary."""
 
     key: str
 
 
 class CompareDictKeySimple(CompareDictKey, CompareResultSimple):
-    """
-    Comparison result of a simple key in a dictionary.
-    """
+    """Comparison result of a simple key in a dictionary."""
 
     def _prefix_with_key(self, text: str) -> str:
         head, *tail = text.splitlines()
@@ -247,6 +213,7 @@ class CompareDictKeySimple(CompareDictKey, CompareResultSimple):
 
     @property
     def expected_repr(self) -> str:
+        """Format expected value as string."""
         if self.expected and is_simple_value(self.expected.value):
             return self._prefix_with_key(super().expected_repr)
 
@@ -254,6 +221,7 @@ class CompareDictKeySimple(CompareDictKey, CompareResultSimple):
 
     @property
     def actual_repr(self) -> str:
+        """Format actual value as string."""
         if self.actual and is_simple_value(self.actual.value):
             return self._prefix_with_key(super().actual_repr)
 
@@ -261,11 +229,11 @@ class CompareDictKeySimple(CompareDictKey, CompareResultSimple):
 
 
 class CompareDictKeyComplex[ItemTypeT: CompareResult](CompareDictKey, CompareResultComplex[ItemTypeT]):
-    """
-    Comparison result of a complex key in a dictionary.
-    """
+    """Comparison result of a complex key in a dictionary."""
 
     def format(self, indent: int = 0) -> str:
+        """Format the comparison result as a string."""
+
         out: list[str] = []
         dbg = str(super().format(indent)).splitlines()
         out.append(f"{self.key}:")
@@ -273,25 +241,10 @@ class CompareDictKeyComplex[ItemTypeT: CompareResult](CompareDictKey, CompareRes
         return "\n".join(out)
 
 
-class MissingType:
-    """
-    Type representing missing value in comparison.
-    """
-
-    def __bool__(self) -> bool:
-        return False
-
-
-Missing = MissingType()
-
-
 async def compare_dicts_v2(
-    expected: dict[str, Any], actual: Any, partial_content: bool, context: dict[str, Any]
+    expected: dict[str, Any], actual: Any, *, partial_content: bool, context: dict[str, Any]
 ) -> CompareResult:
-    """
-    Compare two dictionaries, recursively.
-    """
-
+    """Compare two dictionaries, recursively."""
     if not isinstance(actual, dict):
         return CompareResultSimple(
             expected=CompareLine(value=expected, description=f"expected type: {type(expected).__name__}"),
@@ -332,8 +285,8 @@ async def compare_dicts_v2(
             compare_response = await complex_compare_v2(
                 expected[key],
                 actual[key],
-                partial_content,
-                context,
+                partial_content=partial_content,
+                context=context,
             )
 
             if isinstance(compare_response, CompareResultSimple):
@@ -358,12 +311,21 @@ async def compare_dicts_v2(
 
 
 async def compare_unsorted_lists_v2(
-    expected: Unsorted, actual: Sequence[Any], partial_content: bool, context: dict[str, Any]
+    expected: Unsorted, actual: Sequence[Any], *, partial_content: bool, context: dict[str, Any]
 ) -> CompareResult:
     """
     Compare two lists, without considering the order of items. Tries to find minimal differences.
-    """
 
+    Args:
+        expected: The expected list of items.
+        actual: The actual list of items.
+        partial_content: Whether to allow partial content matching when comparing list items.
+        context: Context for Jinja evaluation.
+
+    Returns:
+        A CompareResult representing the comparison outcome.
+
+    """
     actual = list(actual)
     result = CompareResultComplex[CompareListItem]()
 
@@ -382,7 +344,7 @@ async def compare_unsorted_lists_v2(
             continue
 
         for j, actual_value in enumerate(actual):
-            compare_response = await complex_compare_v2(value, actual_value, partial_content, context)
+            compare_response = await complex_compare_v2(value, actual_value, partial_content=partial_content, context=context)
             errors = compare_response.total_errors
 
             if min_errors is None or errors < min_errors:
@@ -413,23 +375,33 @@ async def compare_unsorted_lists_v2(
                 )
             )
 
-    if not isinstance(expected, PartialList):
-        if actual:
-            for item in actual:
-                result.items.append(
-                    CompareListItemSimple(
-                        index=-1, error=True, actual=CompareLine(value=item, description="excessive item in actual list")
-                    )
+    if not isinstance(expected, PartialList) and actual:
+        for item in actual:
+            result.items.append(
+                CompareListItemSimple(
+                    index=-1, error=True, actual=CompareLine(value=item, description="excessive item in actual list")
                 )
+            )
 
     return result
 
 
-async def compare_lists_v2(expected: Sequence[Any], actual: Any, partial_content: bool, context: dict[str, Any]) -> CompareResult:
+async def compare_lists_v2(
+    expected: Sequence[Any], actual: Any, *, partial_content: bool, context: dict[str, Any]
+) -> CompareResult:
     """
     Compare two lists, recursively.
-    """
 
+    Args:
+        expected: The expected list of items.
+        actual: The actual list of items.
+        partial_content: Whether to allow partial content matching when comparing list items.
+        context: Context for Jinja evaluation.
+
+    Returns:
+        A CompareResult representing the comparison outcome.
+
+    """
     if not isinstance(actual, Sequence) or isinstance(actual, (str, bytes)):
         return CompareResultSimple(
             expected=CompareLine(value=expected, description="expected type list"),
@@ -438,16 +410,16 @@ async def compare_lists_v2(expected: Sequence[Any], actual: Any, partial_content
         )
 
     if isinstance(expected, Unsorted):
-        return await compare_unsorted_lists_v2(expected, actual, partial_content, context)
+        return await compare_unsorted_lists_v2(expected, actual, partial_content=partial_content, context=context)
 
     result = CompareResultComplex[CompareListItem]()
 
-    for i in range(0, max(len(expected), len(actual))):
+    for i in range(max(len(expected), len(actual))):
         compare_response = await complex_compare_v2(
             expected[i] if i < len(expected) else Missing,
             actual[i] if i < len(actual) else Missing,
-            partial_content,
-            context,
+            partial_content=partial_content,
+            context=context,
         )
 
         if isinstance(compare_response, CompareResultSimple):
@@ -473,9 +445,16 @@ async def compare_lists_v2(expected: Sequence[Any], actual: Any, partial_content
 
 async def compare_specific_types(expected: Any, actual: Any) -> CompareResult:
     """
-    Compare specific types of results.
-    """
+    Compare specific types of results (non-simple types).
 
+    Args:
+        expected: The expected value.
+        actual: The actual value.
+
+    Returns:
+        A CompareResult representing the comparison outcome.
+
+    """
     # Datetime must be first, as datetime is also instance of date.
     if isinstance(expected, datetime):
         try:
@@ -485,7 +464,7 @@ async def compare_specific_types(expected: Any, actual: Any) -> CompareResult:
                 actual=CompareLine(value=actual),
                 error=not result,
             )
-        except Exception as exc:  # pylint: disable=broad-exception-caught
+        except Exception as exc:  # noqa: BLE001
             return CompareResultSimple(
                 error=True,
                 expected=CompareLine(value=expected),
@@ -500,27 +479,50 @@ async def compare_specific_types(expected: Any, actual: Any) -> CompareResult:
                 actual=CompareLine(value=actual),
                 error=not result,
             )
-        except Exception as exc:  # pylint: disable=broad-exception-caught
+        except Exception as exc:  # noqa: BLE001
             return CompareResultSimple(
                 error=True,
                 expected=CompareLine(value=expected),
                 actual=CompareLine(value=actual, description=f"Error evaluating date comparison: {exc!s}"),
             )
 
-    raise ValueError(f"Unsupported expected type: {type(expected).__name__}")
+    try:
+        return CompareResultSimple(
+            expected=CompareLine(value=expected),
+            actual=CompareLine(value=actual),
+            error=expected != actual,
+        )
+    except Exception as exc:  # noqa: BLE001
+        return CompareResultSimple(
+            error=True,
+            expected=CompareLine(value=expected, description=f"Unsupported expected type {type(expected)}: {exc!s}"),
+            actual=CompareLine(value=actual),
+        )
 
 
-async def complex_compare_v2(
+async def complex_compare_v2(  # noqa: PLR0911
     expected: Any,
     actual: Any,
-    partial_content: bool,
-    context: dict[str, Any],
+    *,
+    partial_content: bool = True,
+    context: dict[str, Any] | None = None,
 ) -> CompareResult:
     """
     Compare two structures, recursively.
-    """
 
-    # pylint: disable=too-many-return-statements
+    Args:
+        expected: Expected response with optional advanced validation models.
+        actual: Actual response received from the REST API.
+        partial_content: Validate only partial content for dicts. That means, only keys that are
+            present in the expected response are validated, the rest is ignored.
+        context: Context for Jinja evaluation. Used to evaluate Jinja expressions in the expected response.
+
+    Returns:
+        A CompareResult representing the comparison outcome.
+
+    """
+    if not context:
+        context = {}
 
     original_expected = expected
     if isinstance(expected, str) and is_template_string(expected):
@@ -545,7 +547,7 @@ async def complex_compare_v2(
                     expected=CompareLine(value=original_expected, description="Template evaluated to True."),
                     actual=CompareLine(value=actual),
                 )
-        except Exception as exc:  # pylint: disable=broad-exception-caught
+        except Exception as exc:  # noqa: BLE001
             return CompareResultSimple(
                 error=True,
                 expected=CompareLine(value=original_expected, description=f"Error evaluating template: {exc!s}"),
@@ -567,7 +569,7 @@ async def complex_compare_v2(
             assert_that(actual).is_equal_to(expected)
             error = False
             description = None
-        except Exception as exc:  # pylint: disable=broad-exception-caught
+        except Exception as exc:  # noqa: BLE001
             error = True
             description = str(exc)
 
@@ -583,19 +585,31 @@ async def complex_compare_v2(
         )
 
     if isinstance(expected, dict):
-        return await compare_dicts_v2(expected, actual, partial_content, context)
+        return await compare_dicts_v2(expected, actual, partial_content=partial_content, context=context)
 
     if isinstance(expected, Sequence) and not isinstance(expected, (str, bytes)):
-        return await compare_lists_v2(expected, actual, partial_content, context)
+        return await compare_lists_v2(expected, actual, partial_content=partial_content, context=context)
 
     return await compare_specific_types(expected, actual)
 
 
 async def compare_dicts(
-    expected: dict[str, Any], actual: Any, partial_content: bool, context: dict[str, Any], path: str = ""
+    expected: dict[str, Any], actual: Any, *, partial_content: bool, context: dict[str, Any], path: str = ""
 ) -> list[str]:
-    """Compare two dictionaries, recursively."""
+    """
+    Compare two dictionaries, recursively.
 
+    Args:
+        expected: The expected dictionary.
+        actual: The actual dictionary.
+        partial_content: Whether to allow partial content matching when comparing dictionary keys.
+        context: Context for Jinja evaluation.
+        path: Path to the currently compared item. Used to construct meaningful error messages.
+
+    Returns:
+        A list of error messages, if comparison was not successful. Empty list if expected equals actual.
+
+    """
     errors: list[str] = []
     prefix = prefix_from_path(path)
 
@@ -612,16 +626,14 @@ async def compare_dicts(
             await complex_compare(
                 value,
                 actual[key],
-                partial_content,
-                context,
-                f"{path}.{key}" if path else key,
+                partial_content=partial_content,
+                context=context,
+                path=f"{path}.{key}" if path else key,
             )
         )
 
     if not partial_content:
-        for key in actual:
-            if key not in expected:
-                errors.append(f"{prefix}Key {key} was not expected.")
+        errors.extend(f"{prefix}Key {key} was not expected." for key in actual if key not in expected)
 
     return errors
 
@@ -629,12 +641,25 @@ async def compare_dicts(
 async def compare_unsorted_lists(
     expected: Unsorted,
     actual: Sequence[Any],
+    *,
     partial_content: bool,
     context: dict[str, Any],
     path: str = "",
 ) -> list[str]:
-    """Compare two lists, without considering the order of items. Tries to find minimal differences."""
+    """
+    Compare two lists, without considering the order of items. Tries to find minimal differences.
 
+    Args:
+        expected: The expected list of items.
+        actual: The actual list of items.
+        partial_content: Whether to allow partial content matching when comparing list items.
+        context: Context for Jinja evaluation.
+        path: Path to the currently compared item. Used to construct meaningful error messages.
+
+    Returns:
+        A list of error messages, if comparison was not successful. Empty list if expected equals actual
+
+    """
     errors: list[str] = []
     prefix = prefix_from_path(path)
 
@@ -649,7 +674,13 @@ async def compare_unsorted_lists(
             continue
 
         for j, actual_value in enumerate(actual):
-            err = await complex_compare(value, actual_value, partial_content, context, f"{path}[{i}]")
+            err = await complex_compare(
+                value,
+                actual_value,
+                partial_content=partial_content,
+                context=context,
+                path=f"{path}[{i}]",
+            )
             if min_errors is None or len(err) < len(min_errors):
                 min_errors = err
                 min_idx = j
@@ -665,9 +696,8 @@ async def compare_unsorted_lists(
         if min_errors:
             errors.extend(min_errors)
 
-    if not isinstance(expected, PartialList):
-        if actual:
-            errors.append(f"{prefix}Actual list contains unexpected items: {actual}")
+    if not isinstance(expected, PartialList) and actual:
+        errors.append(f"{prefix}Actual list contains unexpected items: {actual}")
 
     return errors
 
@@ -675,12 +705,25 @@ async def compare_unsorted_lists(
 async def compare_lists(
     expected: Sequence[Any],
     actual: Any,
+    *,
     partial_content: bool,
     context: dict[str, Any],
     path: str = "",
 ) -> list[str]:
-    """Compare two lists, recursively."""
+    """
+    Compare two lists, recursively.
 
+    Args:
+        expected: The expected list of items.
+        actual: The actual list of items.
+        partial_content: Whether to allow partial content matching when comparing list items.
+        context: Context for Jinja evaluation.
+        path: Path to the currently compared item. Used to construct meaningful error messages.
+
+    Returns:
+        A list of error messages, if comparison was not successful. Empty list if expected equals actual
+
+    """
     errors: list[str] = []
     prefix = prefix_from_path(path)
 
@@ -693,11 +736,13 @@ async def compare_lists(
         return errors
 
     if isinstance(expected, Unsorted):
-        errors.extend(await compare_unsorted_lists(expected, actual, partial_content, context, path))
+        errors.extend(await compare_unsorted_lists(expected, actual, partial_content=partial_content, context=context, path=path))
 
     else:
         for i, value in enumerate(expected):
-            errors.extend(await complex_compare(value, actual[i], partial_content, context, f"{path}[{i}]"))
+            errors.extend(
+                await complex_compare(value, actual[i], partial_content=partial_content, context=context, path=f"{path}[{i}]")
+            )
 
     return errors
 
@@ -705,20 +750,27 @@ async def compare_lists(
 async def complex_compare(
     expected: Any,
     actual: Any,
+    *,
     partial_content: bool,
     context: dict[str, Any],
     path: str = "",
 ) -> list[str]:
     """
     Compare two structures, recursively. Supports comparing all the special data types from the models submodule.
-    :param expected: Expected response with optional advanced validation models.
-    :param actual: Actual response received from the REST API.
-    :param partial_content: Validate only partial content for dicts. That means, only keys that are present in the expected
-      response are validated, the rest is ignored.
-    :param context: Context for Jinja evaluation. Used to evaluate Jinja expressions in the expected response.
-    :param path: Path to the currently compared item. Used to construct meaningful error messages. You don't need to pass
-      this, it's used internally.
-    :return:  List of error messages, if comparison was not successful. Empty list if expected equals actual.
+
+    Args:
+        expected: Expected response with optional advanced validation models.
+        actual: Actual response received from the REST API.
+        partial_content: Validate only partial content for dicts. That means, only keys that are
+            present in the expected response are validated, the rest is ignored.
+        context: Context for Jinja evaluation. Used to evaluate Jinja expressions in the expected response.
+        path: Path to the currently compared item. Used to construct meaningful error messages.
+
+    Returns:
+        A list of error messages, if comparison was not successful. Empty list if expected equals actual
+
+    Raises:
+        AssertionError: If an assertion error occurs during comparison.
     """
     errors: list[str] = []
 
@@ -742,14 +794,14 @@ async def complex_compare(
                 return []
         except AssertionError:
             raise
-        except Exception as exc:  # pylint: disable=broad-except
+        except Exception as exc:  # noqa: BLE001
             return [f"{prefix}Error evaluating template {original_expected!r}: {exc!s}"]
 
     if isinstance(expected, dict):
-        errors.extend(await compare_dicts(expected, actual, partial_content, context, path))
+        errors.extend(await compare_dicts(expected, actual, partial_content=partial_content, context=context, path=path))
 
     elif isinstance(expected, Sequence) and not isinstance(expected, (str, bytes)):
-        errors.extend(await compare_lists(expected, actual, partial_content, context, path))
+        errors.extend(await compare_lists(expected, actual, partial_content=partial_content, context=context, path=path))
 
     else:
         try:
@@ -767,17 +819,24 @@ async def complex_compare(
 async def assert_complex(
     expected: Any,
     actual: Any,
+    *,
     partial_content: bool,
     context: dict[str, Any],
 ) -> None:
     """
     Assert that two structures are equal, using complex comparison.
-    :param expected: Expected response with optional advanced validation models.
-    :param actual: Actual response received from the REST API.
-    :param partial_content: Validate only partial content for dicts. That means, only keys that are present in the expected
-      response are validated, the rest is ignored.
-    :param context: Context for Jinja evaluation. Used to evaluate Jinja expressions in the expected response.
+
+    Args:
+        expected: Expected response.
+        actual: Actual response received from the REST API.
+        partial_content: Validate only partial content for dicts. That means, only keys that are present in the expected
+          response are validated, the rest is ignored.
+        context: Context for Jinja evaluation. Used to evaluate Jinja expressions in the expected response.
+
+    Raises:
+        AssertionError: If the expected and actual structures are not equal with respect to partial_content setting.
+
     """
-    result = await complex_compare_v2(expected, actual, partial_content, context)
+    result = await complex_compare_v2(expected, actual, partial_content=partial_content, context=context)
     if result.total_errors > 0:
         raise AssertionError(result.format())

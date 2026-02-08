@@ -1,0 +1,44 @@
+name: wait_for example
+
+defaults:
+  target:
+    app: examples.wait_for.server:app
+
+tests:
+  - name: Create task
+    endpoint: /task
+    method: POST
+    query:
+      who: "world"
+    status: 202
+    response:
+      id: "{{ value | store('taskId') is integer }}"
+
+  - name: Verify the task is in progress
+    endpoint: /task/{{ storedResult.taskId }}
+    method: GET
+    status: 200
+    response:
+      id: "{{ storedResult.taskId }}"
+      status: "in_progress"
+      outcome: null
+
+  - name: Wait for task to complete
+    max_attempts: 10
+    wait_for:
+      name: Test task completion
+      endpoint: /task/{{ storedResult.taskId }}
+      method: GET
+      status: 200
+      response:
+        id: "{{ storedResult.taskId }}"
+        status: "finished"
+
+  - name: Verify the task outcome
+    endpoint: /task/{{ storedResult.taskId }}
+    method: GET
+    status: 200
+    response:
+      id: "{{ storedResult.taskId }}"
+      status: "finished"
+      outcome: "Hello, world!"

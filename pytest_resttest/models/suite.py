@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import os
 import re
-from contextlib import AsyncExitStack, asynccontextmanager
+from collections import defaultdict
+from contextlib import AsyncExitStack
+from pathlib import Path
 from types import TracebackType
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, Self, TypeVar, cast, overload
 
@@ -29,7 +31,7 @@ from pytest_resttest.models.http_types import Cookies, Headers, HttpTarget
 from pytest_resttest.reporter.base import ReporterInterface
 
 if TYPE_CHECKING:
-    from pytest_resttest.models.test_types.base import BaseTest
+    from pytest_resttest.test_types.base import BaseTest
 
 
 class SuiteDefaults(BaseModel):
@@ -43,6 +45,9 @@ class SuiteDefaults(BaseModel):
 def validate_test_types(value: Any) -> Any:
     """
     Validate that all tests in the suite are of registered types.
+
+    Raises:
+        ValueError: If a test is not of a registered type.
     """
     if not isinstance(value, dict):
         return value
@@ -52,7 +57,7 @@ def validate_test_types(value: Any) -> Any:
     for test_type in Suite.__test_types__:
         try:
             return test_type.model_validate(value)
-        except Exception as exc:  # pylint: disable=broad-except
+        except Exception as exc:  # noqa: BLE001
             errors[test_type.__name__] = str(exc)
 
     out: list[str] = ["Unable to determine test type. Validation errors:"]
@@ -66,6 +71,9 @@ def validate_test_types(value: Any) -> Any:
 def validate_fixture(value: dict[str, Any] | Any) -> Any:
     """
     Validate that the fixture is registered in the suite.
+
+    Raises:
+        ValueError: If the fixture is not registered in the suite.
     """
     if isinstance(value, str):
         value = {
@@ -90,29 +98,23 @@ def validate_fixture(value: dict[str, Any] | Any) -> Any:
 
 
 class SuiteReference(BaseModel):
-    """
-    Model representing a reference to another test suite file.
-    """
+    """Model representing a reference to another test suite file."""
 
     file: str
 
     @field_validator("file", mode="after")
     @classmethod
     def validate_file_exists(cls, value: str) -> str:
-        """
-        Validate that the file exists.
-        """
+        """Validate that the file exists."""
         return os.path.realpath(value, strict=True)
 
 
 class PartialSuite(BaseModel):
-    """
-    Represents a collection of tests that can be executed together. This class does not check it's consistency, as it can be
+    """Represents a collection of tests that can be executed together. This class does not check it's consistency, as it can be
     merged to another suite, which eventually forms a complete test suite.
     """
-
     name: str
-    fixtures: list[Annotated[str | ParametrizedFixture, BeforeValidator(validate_fixture)]] = Field(default=[])
+    fixtures: list[str | ParametrizedFixture] = Field(default=[])
     defaults: SuiteDefaults = SuiteDefaults()
     tests: list[Annotated[SerializeAsAny[BaseTest], BeforeValidator(validate_test_types)]] = Field(default=[])
 
@@ -120,8 +122,7 @@ class PartialSuite(BaseModel):
 
     @property
     def safe_name(self) -> str:
-        """
-        Returns a safe name for the test, suitable for use in URLs or filenames.
+        """Returns a safe name for the test, suitable for use in URLs or filenames.
         Replaces spaces with underscores and removes any non-alphanumeric characters.
         """
         return re.sub(r"[^\w]", "_", self.name)
@@ -130,40 +131,47 @@ class PartialSuite(BaseModel):
     def _process_include(cls, include: SuiteReference) -> PartialSuite:
         # This method will be usefull when other types of includes are supported in the future.
 
-        return cls.load_suite_from_file(include.file, PartialSuite)
+        return cls.load_suite_from_file(Path(include.file), PartialSuite)
 
     @overload
     @staticmethod
-    def load_suite_from_file(filename: str, suite_class: None = None) -> Suite: ...
+    def load_suite_from_file(filename: Path, suite_class: None = None) -> Suite:
+        ...
 
     @overload
     @staticmethod
-    def load_suite_from_file(filename: str, suite_class: type[SuiteT]) -> SuiteT: ...
+    def load_suite_from_file(filename: Path, suite_class: type[SuiteT]) -> SuiteT:
+        ...
 
     @staticmethod
-    def load_suite_from_file(filename: str, suite_class: type[SuiteT] | type[Suite] | None = None) -> SuiteT | Suite:
+    def load_suite_from_file(filename: Path, suite_class: type[SuiteT] | type[Suite] | None = None) -> SuiteT | Suite:
         """
         Load a test suite from a YAML file.
-        :param filename: Filename of the YAML file containing the test suite.
-        :param suite_class: Optional class to use for the suite. If not provided, defaults to `Suite`.
-        :return: An instance of the suite class with the loaded data.
-        :raises Exception: When the suite cannot be loaded or validated.
-        """
 
+        Args:
+            filename: Filename of the YAML file containing the test suite.
+            suite_class: Optional class to use for the suite. If not provided, defaults to `Suite`.
+
+        Returns:
+            An instance of the suite class with the loaded data.
+
+        Raises:
+            SuiteLoadError: When the suite cannot be loaded or validated.
+        """
         try:
             if suite_class is None:
                 suite_class = Suite
 
-            current_cwd = os.getcwd()
-            os.chdir(os.path.dirname(filename))
+            current_cwd = Path.cwd()
+            os.chdir(filename.parent)
             try:
-                with open(filename, encoding="utf-8") as f:
+                with filename.open(encoding="utf-8") as f:
                     data = YAML().load(f)
                     return suite_class.model_validate(data)
             finally:
                 os.chdir(current_cwd)
         except Exception as exc:
-            raise SuiteLoadError(f"While loading {filename}:\n{exc!s}") from None
+            raise SuiteLoadError(f"While loading {filename!s}:\n{exc!s}") from exc
 
     def _merge_suite(self, to_be_merged: PartialSuite) -> None:
         # Merge the included suite into the current suite.
@@ -181,9 +189,7 @@ class PartialSuite(BaseModel):
 
     @model_validator(mode="after")
     def resolve_includes(self) -> Self:
-        """
-        Resolve any included suites and merge their tests and fixtures into this suite.
-        """
+        """Resolve any included suites and merge their tests and fixtures into this suite."""
         if not self.include:
             return self
 
@@ -194,30 +200,40 @@ class PartialSuite(BaseModel):
         # ensures that the first suite's tests and fixtures are evaluated first, second second and so on. Tests and fixtures
         # defined in the test suite itself will be executed last.
         for include in reversed(self.include):
-            if isinstance(include, str):
-                include_suite = SuiteReference(file=include)
-            else:
-                include_suite = include
-
-            included_suite = self._process_include(include_suite)
-            self._merge_suite(included_suite)
+            self._merge_suite(self._process_include(SuiteReference(file=include) if isinstance(include, str) else include))
 
         return self
 
 
 class Suite(PartialSuite):
-    """
-    Represents a collection of tests that can be executed together.
-    """
+    """Represents a collection of tests that can be executed together."""
 
     __test_types__: ClassVar[set[type[BaseTest]]] = set()
     __fixture_types__: ClassVar[dict[str, tuple[FixtureType, Fixture[Any], type[BaseModel] | None]]] = {}
 
+    _local_fixtures: dict[str, list[tuple[FixtureType, Fixture[Any], type[BaseModel] | None]]] = {}
+
+    @property
+    def _all_fixtures(self) -> dict[str, list[tuple[FixtureType, Fixture[Any], type[BaseModel] | None]]]:
+        """Get all registered fixtures, including those from parent classes."""
+        out = defaultdict(list, {
+            key: [val] for key, val in self.__class__.__fixture_types__.items()
+        })
+
+        for key, val in self._local_fixtures.items():
+            out[key].extend(val)
+
+        return out
+
     @model_validator(mode="after")
     def ensure_target_is_specified(self) -> Self:
-        """Validate there is a target specified for all the HTTP tests."""
+        """
+        Validate there is a target specified for all the HTTP tests.
 
-        from pytest_resttest.models.test_types.http import HttpTestBase  # pylint: disable=import-outside-toplevel, cyclic-import
+        Raises:
+            ValueError: If a test does not have a target specified and there is no default target in the suite.
+        """
+        from pytest_resttest.test_types.http import HttpTestBase  # pylint: disable=cyclic-import  # noqa: PLC0415
 
         for test in self.tests:
             # Default target is for HTTP tests only.
@@ -241,7 +257,8 @@ class Suite(PartialSuite):
         fixture_name: str,
         fixture_type: Literal[FixtureType.SUITE],
         fixture: SuiteLevelFixture,
-    ) -> None: ...
+    ) -> None:
+        ...
 
     @overload
     @classmethod
@@ -251,7 +268,8 @@ class Suite(PartialSuite):
         fixture_type: Literal[FixtureType.SUITE],
         fixture: SuiteLevelFixtureWithParams[FixtureParamsT_contra],
         params_model: type[FixtureParamsT_contra],
-    ) -> None: ...
+    ) -> None:
+        ...
 
     @overload
     @classmethod
@@ -260,7 +278,8 @@ class Suite(PartialSuite):
         fixture_name: str,
         fixture_type: Literal[FixtureType.TEST],
         fixture: TestLevelFixture,
-    ) -> None: ...
+    ) -> None:
+        ...
 
     @overload
     @classmethod
@@ -270,7 +289,8 @@ class Suite(PartialSuite):
         fixture_type: Literal[FixtureType.TEST],
         fixture: TestLevelFixtureWithParams[FixtureParamsT_contra],
         params_model: type[FixtureParamsT_contra],
-    ) -> None: ...
+    ) -> None:
+        ...
 
     @classmethod
     def register_fixture(
@@ -283,107 +303,79 @@ class Suite(PartialSuite):
         """Register a new fixture to be used in the suite."""
         cls.__fixture_types__[fixture_name] = (fixture_type, fixture, params_model)  # type: ignore[assignment]
 
-    async def setup(self) -> tuple[AsyncExitStack, dict[str, Any]]:
+    async def setup(self, stack: AsyncExitStack) -> dict[str, Any]:
         """Test suite setup."""
+        return {
+            "suite": self,
+            # "fixtures": suite_level_fixture_data,
+            "storedResult": StoredResult(),
+        }
 
-        # as we need to return the stack when everything is fine.
-        stack = await AsyncExitStack().__aenter__()  # pylint: disable=unnecessary-dunder-call
-
-        try:
-            suite_level_fixture_data: dict[str, Any] = {}
-
-            context = {
-                "suite": self,
-                "fixtures": suite_level_fixture_data,
-                "storedResult": StoredResult(),
-            }
-
-            # Run all suite-level fixtures
-            for fixture in cast(list[ParametrizedFixture], self.fixtures):
-                fixture_type, fixture_callable, fixture_params_model = self.__class__.__fixture_types__[fixture.name]
-
-                if fixture_type == FixtureType.SUITE and fixture_params_model is not None:
-                    fixture_params = fixture.params or BaseModel()
-                    suite_level_fixture_data[fixture.name] = await stack.enter_async_context(
-                        asynccontextmanager(fixture_callable)(self, stack, context, fixture_params)
-                    )
-                elif fixture_type == FixtureType.SUITE:
-                    suite_level_fixture_data[fixture.name] = await stack.enter_async_context(
-                        asynccontextmanager(fixture_callable)(self, stack, context)
-                    )
-
-            return stack, context
-        except Exception as exc:
-            await stack.__aexit__(type(exc), exc, exc.__traceback__)
-            raise
-
-    async def teardown(
+    async def teardown(  # noqa: PLR6301
         self,
         stack: AsyncExitStack,
         exc_type: type[BaseException] | None = None,
         exc: BaseException | None = None,
         tb: TracebackType | None = None,
     ) -> None:
-        # pylint: disable=no-self-use  # as we don't know the future, and this is a public API.
         """Test suite teardown."""
-
-        await stack.__aexit__(exc_type, exc, tb)
+        # await stack.__aexit__(exc_type, exc, tb)
 
     async def run_test(self, test: BaseTest, stack: AsyncExitStack, context: dict[str, Any]) -> None:
-        """
-        Run a single test with the provided context and exit stack.
-        """
-        test_level_fixture_data: dict[str, Any] = {
-            **context.get("fixtures", {}),
-        }
+        """Run a single test with the provided context and exit stack."""
+        # test_level_fixture_data: dict[str, Any] = {
+        #    **context.get("fixtures", {}),
+        # }
 
         test_context = {
             **context,
             "test": test,
-            "fixtures": test_level_fixture_data,
+            # "fixtures": test_level_fixture_data,
         }
 
         async with AsyncExitStack() as test_stack:
             # Run all test-level fixtures
-            for fixture in cast(list[ParametrizedFixture], self.fixtures):
-                fixture_callable = self.__class__.__fixture_types__[fixture.name][0]
+            """
+            all_fixtures = self._all_fixtures
 
-                if isinstance(fixture_callable, TestLevelFixture):
-                    test_level_fixture_data[fixture.name] = await stack.enter_async_context(
-                        asynccontextmanager(fixture_callable)(self, test, test_stack, test_context)
-                    )
-                elif isinstance(fixture_callable, TestLevelFixtureWithParams):
-                    fixture_params = fixture.params or BaseModel()
-                    test_level_fixture_data[fixture.name] = await stack.enter_async_context(
-                        asynccontextmanager(fixture_callable)(self, test, test_stack, test_context, fixture_params)
-                    )
+            for fixture in cast("list[ParametrizedFixture]", self.fixtures):
+                for fixture_callable, _, _ in all_fixtures[fixture.name]:
+                    if isinstance(fixture_callable, TestLevelFixture):
+                        test_level_fixture_data[fixture.name] = await stack.enter_async_context(
+                            asynccontextmanager(fixture_callable)(self, test, test_stack, test_context)
+                        )
+                    elif isinstance(fixture_callable, TestLevelFixtureWithParams):
+                        fixture_params = fixture.params or BaseModel()
+                        test_level_fixture_data[fixture.name] = await stack.enter_async_context(
+                            asynccontextmanager(fixture_callable)(self, test, test_stack, test_context, fixture_params)
+                        )
+            """
 
             await test(self, stack, test_context)
 
     async def __call__(self, reporter: ReporterInterface) -> None:
-        """
-        Run all tests in the suite and report their results using the provided reporter. This is called only if the suite
+        """Run all tests in the suite and report their results using the provided reporter. This is called only if the suite
         is executed outside the pytest environment.
         """
-
         reporter.report_suite_start(self)
-        stack, context = await self.setup()
+        async with AsyncExitStack() as stack:
+            context = await self.setup(stack)
 
-        for test in self.tests:
-            reporter.report_test_start(self, test)
+            for test in self.tests:
+                reporter.report_test_start(self, test)
 
-            try:
-                if test.skip:
-                    reporter.report_test_skip(self, test)
-                else:
-                    await self.run_test(test, stack, context)
-                    reporter.report_test_pass(self, test)
+                try:
+                    if test.skip:
+                        reporter.report_test_skip(self, test)
+                    else:
+                        await self.run_test(test, stack, context)
+                        reporter.report_test_pass(self, test)
 
-            except Exception as exc:  # pylint: disable=broad-exception-caught
-                reporter.report_test_fail(self, test, exc)
+                except Exception as exc:  # noqa: BLE001
+                    reporter.report_test_fail(self, test, exc)
 
-            finally:
-                reporter.report_test_end(self, test)
+                finally:
+                    reporter.report_test_end(self, test)
 
         reporter.report_suite_end(self)
 

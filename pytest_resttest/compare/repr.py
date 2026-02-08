@@ -65,37 +65,46 @@ def colored(
 ) -> str:
     """
     Wraps text in color.
-    :param text: Text to wrap
-    :param color: Color to use
-    :param on_color: Highlight color
-    :param attrs: Text attributes
-    :param no_color: When True, disables color output.
-    :param force_color: Forces color output even in non-TTY terminals.
+
+    Args:
+        text: Text to wrap
+        color: Color to use
+        on_color: Highlight color
+        attrs: Text attributes
+        no_color: When True, disables color output.
+        force_color: Forces color output even in non-TTY terminals.
+
+    Returns:
+        Colored text
+
     """
-
-    texts = text.split(RESET)
-    out: list[str] = []
-
-    for part in texts:
-        out.append(
-            termcolor_colored(
-                part,
-                color,
-                on_color,
-                attrs,
-                no_color=no_color,
-                force_color=force_color,
-            )
+    return "".join(
+        termcolor_colored(
+            part,
+            color,
+            on_color,
+            attrs,
+            no_color=no_color,
+            force_color=force_color,
         )
-
-    return "".join(out)
+        for part in text.split(RESET)
+    )
 
 
 def format_msg(item: str, reason: str, color: Colors | None = None, indent: int = 0) -> str:
     """
     Format item with description.
-    """
 
+    Args:
+        item: Item text
+        reason: Reason for the message
+        color: Color to use
+        indent: Indentation level
+
+    Returns:
+        Formatted message
+
+    """
     reason_fmt = colored(f"[{reason}]", color, attrs=["bold"], force_color=True) if reason else ""
     head, *tail = item.splitlines()
 
@@ -112,40 +121,89 @@ def format_msg(item: str, reason: str, color: Colors | None = None, indent: int 
 
 
 def expected_error(item: str, reason: str = "", indent: int = 0) -> str:
-    """Generate an error message for expected errors."""
+    """
+    Generate an error message for expected errors.
+
+    Args:
+        item: Item text
+        reason: Reason for the message
+        indent: Indentation level
+
+    Returns:
+        Formatted error message
+
+    """
     return format_msg(item, reason, "red", indent=indent)
 
 
 def actual_error(item: str, reason: str = "", indent: int = 0) -> str:
-    """Generate an error message for actual errors."""
+    """
+    Generate an error message for actual errors.
+
+    Args:
+        item: Item text
+        reason: Reason for the message
+        indent: Indentation level
+
+    """
     return format_msg(item, reason, "green", indent=indent)
 
 
 def actual_excessive(item: str, reason: str = "", indent: int = 0) -> str:
-    """Generate an error message for excessive items (items not present in test) when partial matching is enabled."""
+    """
+    Generate an error message for excessive items (items not present in test) when partial matching is enabled.
+
+    Args:
+        item: Item text
+        reason: Reason for the message
+        indent: Indentation level
+
+    """
     return format_msg(item, reason, "light_grey", indent=indent)
 
 
 def stringify_value(value: Any) -> str:
-    """Convert a value to a string suitable for comparison output."""
+    """
+    Convert a value to a string suitable for comparison output.
 
+    Args:
+        value: The value to convert.
+
+    Returns:
+        The string representation of the value.
+
+    """
     io = StringIO()
     YAML().dump(value, io)
     out = io.getvalue()
-    if out.endswith("\n...\n"):
-        out = out[: -len("\n...\n")]
-
-    return out
+    return out.removesuffix("\n...\n")
 
 
 def unescape(text: str) -> str:
-    """Remove all ANSI escape sequences from text."""
+    """
+    Remove all ANSI escape sequences from text.
 
+    Args:
+        text: Text with ANSI escape sequences.
+
+    Returns:
+        Text without ANSI escape sequences.
+
+    """
     return ansi_escape.sub("", text)
 
 
 def get_escapes(text: str) -> str:
-    """Get all ANSI escape sequences until the last reset."""
+    """
+    Get all ANSI escape sequences until the last reset.
+
+    Args:
+        text: Text with ANSI escape sequences.
+
+    Returns:
+        Concatenated ANSI escape sequences.
+
+    """
     escapes: list[str] = []
     for match in ansi_escape.finditer(text):
         escapes.append(match.group(0))
@@ -156,8 +214,17 @@ def get_escapes(text: str) -> str:
 
 
 def _format_line_with_padding(line: str, width: int) -> str:
-    """Add padding to a line of text for boxed output."""
+    """
+    Add padding to a line of text for boxed output.
 
+    Args:
+        line: The line of text.
+        width: The total width of the box.
+
+    Returns:
+        The formatted line with padding.
+
+    """
     line_length = len(unescape(line))
     line_padding = max(width - line_length - 4, 0)
     return f"\u2502  {line}{RESET}{' ' * line_padding}\u2502"
@@ -170,8 +237,20 @@ def boxed(
     attrs: Iterable[Attributes] | None = None,
     width: int | None = None,
 ) -> str:
-    """Draws a box around content with an optional header."""
+    """
+    Draws a box around content with an optional header.
 
+    Args:
+        text: Text to box
+        header: Header text
+        color: Color for the header
+        attrs: Attributes for the header
+        width: Width of the box
+
+    Returns:
+        Boxed text
+
+    """
     # pylint: disable=too-many-locals
 
     out: list[str] = []

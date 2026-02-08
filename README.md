@@ -27,8 +27,8 @@ integration tests for RESTful APIs.
        response: "Hello world!"
    ```
    Save it as `test_hello.yaml`.
-  
-3. Execute the tests by calling `pytest`. The tests are discovered automatically, the same way as pytest discovers Python tests. 
+
+3. Execute the tests by calling `pytest`. The tests are discovered automatically, the same way as pytest discovers Python tests.
 
 ## Test suite file reference
 
@@ -45,6 +45,7 @@ tests: List of test cases.
 ### `defaults`
 
 Optional section to define default values for the test cases in the suite. It can include:
+
 - `target`: The target application against which the tests are executed. This can of course be overriden for each individual
   test case.
 - `headers`: Default headers to be sent with each request.
@@ -55,12 +56,14 @@ Optional section to define default values for the test cases in the suite. It ca
 Base URL for the API
 
 Can be either a full URL to the server:
+
 ```yaml
 defaults:
   target: http://localhost:8080/api
 ```
-  
+
 Or an import specification for the ASGI application:
+
 ```yaml
 defaults:
   target:
@@ -73,6 +76,7 @@ Default request headers to be sent with each request. These headers are always s
 headers.
 
 Can be specified as mapping:
+
 ```yaml
 defaults:
   headers:
@@ -80,17 +84,19 @@ defaults:
 ```
 
 or as a list of tuples, which allows to specify multiple headers with the same name:
+
 ```yaml
 defaults:
   headers:
-    - ["X-My-Header", "header value"]
-    - ["X-My-Header", "another header value"]
+    - [ "X-My-Header", "header value" ]
+    - [ "X-My-Header", "another header value" ]
 ```
 
 ### `defaults:cookies`
 
 Default cookies to be sent with each request. These cookies are always sent, each test can then include additional cookies.
 Can be specified as mapping:
+
 ```yaml
 defaults:
   cookies:
@@ -98,17 +104,40 @@ defaults:
 ```
 
 or as a list of tuples, which allows to specify multiple cookies with the same name:
+
 ```yaml
 defaults:
   cookies:
-    - ["my_cookie", "cookie value"]
-    - ["my_cookie", "another cookie value"]
+    - [ "my_cookie", "cookie value" ]
+    - [ "my_cookie", "another cookie value" ]
 ```
 
 ### `fixtures`
 
 Optional section to define fixtures that are applied to the test suite. Fixtures can be used to set up or tear down the
 environment for the test suite.
+
+You can use pytest's fixtures directly by specifying their name:
+
+```python
+# content of conftest.py
+
+import pytest
+
+
+@pytest.fixture
+async def my_setup_fixture():
+    # Setup code here
+    yield
+    # Teardown code here
+```
+
+```yaml
+fixtures:
+  - my_setup_fixture
+```
+
+Or you can use pytest-resttest specific fixtures, that can accept parameters:
 
 ### `fixtures::CleanDB`
 
@@ -127,9 +156,23 @@ Predefined fixture that can be used to cleanup the database before or after the 
 - `mode` (optional, default: 'before')
 
   Defines when the fixture is executed:
-  - `before`: The fixture is executed before the test suite.
-  - `after`: The fixture is executed after the test suite.
-  - `both`: The fixture is executed both before and after the test suite.
+    - `before`: The fixture is executed before the test suite.
+    - `after`: The fixture is executed after the test suite.
+    - `both`: The fixture is executed both before and after the test suite.
+
+```yaml
+fixtures:
+  - name: CleanDB
+    params:
+      target:
+        host: localhost
+        port: 3306
+        database: "my_test_db"
+      queries:
+        - "DELETE FROM `users` WHERE `id` <> 1"
+        - "TRUNCATE TABLE `products`"
+      mode: both
+```
 
 ### `fixtures::Evaluate`
 
@@ -140,25 +183,44 @@ is to pre-fill some values in the test suite's `storedResult`, that can then be 
 
 - `template` (required)
 
-    The Jinja2 template to be evaluated.
+  The Jinja2 template to be evaluated.
+
+```yaml
+fixtures:
+  - name: Evaluate
+    params:
+      template: |
+        {% set current_time = datetime.now() %}
+        {% set future_time = current_time + timedelta(days=1) %}
+        {
+          "current_time": "{{ current_time | isoformat }}",
+          "future_time": "{{ future_time | isoformat }}"
+        }
+```
 
 #### Custom fixtures
 
-You can programatically define your own fixtures in Python code and register them with the `pytest-resttest` framework.
+You can programatically define your own pytest-resttest fixtures in Python code and register them with the `pytest-resttest`
+framework.
 
 ```python
+# content of conftest.py
+
 from pytest_resttest import Suite, FixtureType
+
 
 async def my_fixture():
     # Setup code here
     yield
     # Teardown code here
 
+
 # Register the fixture with the pytest-resttest
 Suite.register_fixture("my_setup", FixtureType.SUITE, my_fixture)
 ```
 
 The usage is then straightforward:
+
 ```yaml
 fixtures:
   - my_setup
@@ -170,25 +232,45 @@ The fixture can also accept parameters, which needs to be specified as Pydantic 
 from pytest_resttest import Suite, FixtureType
 from pydantic import BaseModel
 
+
 class MyFixtureParams(BaseModel):
     param1: str
     param2: int
+
 
 async def my_fixture(params: MyFixtureParams):
     # Setup code here
     yield
     # Teardown code here
 
+
 Suite.register_fixture("my_setup", FixtureType.SUITE, my_fixture, MyFixtureParams)
 ```
 
 And the usage in the YAML file is as follows:
+
 ```yaml
 fixtures:
   - name: my_setup
     params:
       param1: value1
       param2: 42
+```
+
+#### Accessing fixture data from tests
+
+The result of the fixture execution is available in the test cases via the `fixtures` variable in Jinja2 templates.
+
+For example, if a fixture named `my_fixture` returns a dictionary like `{"key": "value"}`, you can access it in a test case
+like this:
+
+```yaml
+- name: Test case using fixture data
+  method: GET
+  endpoint: /api/resource
+  status: 200
+  response:
+    data: "{{ fixtures.my_fixture.key }}"
 ```
 
 ### `include`
@@ -233,7 +315,7 @@ fixtures:
       queries:
         - "DELETE FROM `users` WHERE `id` <> 1"
         - "TRUNCATE TABLE `products`"
-        
+
 tests:
   - name: Initialize the application
     method: POST
@@ -293,18 +375,17 @@ it has and what outcome should be expected.
 
 Set to `true` to skip the test case. This can be used to temporarily disable a test case without removing it from the suite.
 
-
 ### `tests::http`
 
 The test case is executed as an HTTP request. The following properties are available.
 
 ```yaml
 tests:
-- name: Test case 1```
-  method: GET
-  endpoint: /api/resource
-  status: 200
-  response: "Expected response"
+  - name: Test case 1```
+    method: GET
+    endpoint: /api/resource
+    status: 200
+    response: "Expected response"
 ```
 
 #### `tests::http:target`
@@ -332,9 +413,11 @@ The endpoint URL where to send the request.
 HTTP method to use for the request.
 
 #### `tests::http:headers` (optional)
+
 Additional headers to be sent with the request. These headers are merged with the default headers defined in the suite.
 
 Can be specified as mapping:
+
 ```yaml
 headers:
   X-My-Header: header value
@@ -343,29 +426,33 @@ headers:
     - header value 2 
 ```
 
-When headers are also specified in default suite configuration as mapping, 
+When headers are also specified in default suite configuration as mapping,
 
 or as a list of tuples:
+
 ```yaml
 headers:
-  - ["X-My-Header", "header value"]
-  - ["X-Other-Header", "header value 1"]
-  - ["X-Other-Header", "header value 2"]
+  - [ "X-My-Header", "header value" ]
+  - [ "X-Other-Header", "header value 1" ]
+  - [ "X-Other-Header", "header value 2" ]
 ```
 
 #### `tests::http:cookies` (optional)
+
 Additional cookies to be sent with the request. These cookies are merged with the default cookies defined in the suite.
 
 Can be specified as mapping:
+
 ```yaml
 cookies:
   my_cookie: cookie value
 ```
 
 or as a list of tuples:
+
 ```yaml
 cookies:
-  - ["my_cookie", "cookie value"]
+  - [ "my_cookie", "cookie value" ]
 ```
 
 #### `tests::http:query` (optional)
@@ -373,6 +460,7 @@ cookies:
 Additional query parameters to be sent with the request.
 
 Can be specified as mapping:
+
 ```yaml
 query:
   param1: value1
@@ -383,12 +471,13 @@ query:
 ```
 
 or as a list of tuples:
+
 ```yaml
 query:
-  - ["param1", "value1"]
-  - ["param2", "value2"]
-  - ["param3", "value3"]
-  - ["param3", "value4"]
+  - [ "param1", "value1" ]
+  - [ "param2", "value2" ]
+  - [ "param3", "value3" ]
+  - [ "param3", "value4" ]
 ```
 
 #### `tests::http:body` (optional)
@@ -485,9 +574,9 @@ target:
   import: my_project.connectors:db
 queries:
   - query: "SELECT `id`, `username` FROM `users` WHERE `id` = %s"
-    args: [1]
+    args: [ 1 ]
   - query: "SELECT `id`, `name`, `price` FROM `products` WHERE `price` > %s"
-    args: [100]
+    args: [ 100 ]
 responses:
   - - id: 1
       username: "testuser"
@@ -507,7 +596,6 @@ Waits for a specified amount of seconds. Always succeeds.
 
 The amount of seconds to wait. Can be a floating point number to specify sub-second precision.
 
-
 ### `tests::evaluate`
 
 Evaluates a Jinja2 template and compare it with desired result (which also can be template).
@@ -522,12 +610,39 @@ The desired result of the template evaluation. If the actual result does not mat
 
 ```yaml
 template: |-
-    {% set total = 0 %}
-    {% for i in range(1, 6) %}
-        {% set total = total + i %}
-    {% endfor %}
-    {{ total }}
+  {% set total = 0 %}
+  {% for i in range(1, 6) %}
+      {% set total = total + i %}
+  {% endfor %}
+  {{ total }}
 result: 15
+```
+
+### `tests::wait_for_success`
+
+Retries executing a specified test case until it succeeds or the maximum number of attempts is reached.
+
+#### `tests::wait_for_success:wait_for` (required)
+
+The test case to be executed repeatedly until it succeeds. It supports the same test types as on suite-level.
+
+#### `tests::wait_for_success:max_attempts` (optional, default: no limit)
+
+The maximum number of attempts to execute the test case. If the test case does not succeed within this number of attempts,
+the test will fail.
+
+#### `tests::wait_for_success:delay_seconds` (optional, default: 1)
+
+The amount of seconds to wait between individual attempts.
+
+```yaml
+wait_for:
+  name: Check if service is up
+  method: GET
+  endpoint: /health
+  status: 200
+max_attempts: 5
+delay_seconds: 2
 ```
 
 ### Custom test types
@@ -539,11 +654,12 @@ from pytest_resttest import Suite, BaseTest
 from contextlib import AsyncExitStack
 from typing import Any
 
+
 class MyCustomTest(BaseTest):
     # The test type is actually a Pydantic model, so it can define properties that will be parsed from the YAML test suite.
     # These arguments are validated for correct structure and types and are then available when executing the test.
     argument: str
-    
+
     async def __call__(self, suite: Suite, exit_stack: AsyncExitStack, context: dict[str, Any]) -> None:
         # Execute the test. Any exception raised is considered a test failure, no exception raised is considered a success.
         assert self.argument == "test"
@@ -562,13 +678,12 @@ Nearly all test arguments can be templated using [Jinja2](https://pypi.org/proje
 generate values based on the test context, which can be useful for parameterizing tests or generating dynamic data.
 
 The template can render lists, objects, strings, numbers etc. It utilizes Jinja2's
-[Native Python Types](https://jinja.palletsprojects.com/en/stable/nativetypes/) support, with slight modifications to work 
+[Native Python Types](https://jinja.palletsprojects.com/en/stable/nativetypes/) support, with slight modifications to work
 seamlessly without needing to convert the values from strings.
 
 For example template
 ```{{ ["Hello", "world", 42, 3.14, True, None, {"key": "value"} ] }}``` will simply render as
 ```["Hello", "world", 42, 3.14, True, None, {"key": "value"} ]```, which is then compared against the actual response value.
-
 
 On top of standard Jinja2 [filters](https://jinja.palletsprojects.com/en/stable/templates/#list-of-builtin-filters),
 [tests](https://jinja.palletsprojects.com/en/stable/templates/#list-of-builtin-tests) and
@@ -586,7 +701,7 @@ extensions are available:
   Converts a string to a Python's date object. The string is expected to be in ISO 8601 format (e.g. `2023-10-01`).
 
 - `time`
- 
+
   Converts a string to a Python's time object. The string is expected to be in ISO 8601 format (e.g. `12:00:00`).
 
 - `timedelta`
@@ -661,6 +776,8 @@ extensions are available:
   Usage: `{{ random(['a', 'b', 'c'], 5) }}`. This will return a random sequence consisting of 5 characters, each
   randomly selected from the list `['a', 'b', 'c']`. The result is a string of length 5, e.g. `abacb`.
 - `assert_that` - `assert_that` function from the `assertpy` library.
+- `env` - A mapping of environment variables. You can access any environment variable using `env.VARIABLE_NAME`. Useful when
+  calling other targets that are specified in main application configuration.
 
 ### Tests
 
@@ -690,23 +807,24 @@ You can use Jinja2 templating in the expected response body of the test case, st
 generally any response-related field.
 
 Based on test type and the specific field, the following variables are available in the template:
-  - `cookies` - the response cookies of the HTTP test execution. Available only in the `response_cookies` field.
-  - `fixtures` - contains mapping of fixture name to the results of executing fixtures.
-  - `headers` - the response headers of the HTTP test execution. Available only in the `response_headers` field.
-  - `request` - the request arguments of the HTTP request performed by the test. Available only in the response fields.
-  - `response` - the whole response object of the HTTP test execution.
-  - `storedResult` - a dictionary containing the values previously stored using `store` function or filter. Shared across all the
-    tests in single suite, not shared across different suites.
-  - `suite` - current test suite being executed
-  - `test` - current test case being executed
-  - `value` - actual value of currently examined field. Only for fields that are being evaluated against response of the test
-    execution.
-  - `values` - the response body of the HTTP test execution. Available only in the `response` field.
+
+- `cookies` - the response cookies of the HTTP test execution. Available only in the `response_cookies` field.
+- `fixtures` - contains mapping of fixture name to the results of executing fixtures.
+- `headers` - the response headers of the HTTP test execution. Available only in the `response_headers` field.
+- `request` - the request arguments of the HTTP request performed by the test. Available only in the response fields.
+- `response` - the whole response object of the HTTP test execution.
+- `storedResult` - a dictionary containing the values previously stored using `store` function or filter. Shared across all the
+  tests in single suite, not shared across different suites.
+- `suite` - current test suite being executed
+- `test` - current test case being executed
+- `value` - actual value of currently examined field. Only for fields that are being evaluated against response of the test
+  execution.
+- `values` - the response body of the HTTP test execution. Available only in the `response` field.
 
 The semantics of test evaluation is as follows:
-  
+
 - If the template evaluates as a bool, `True` means the test passes, `False` means the test fails.
-- If the template evaluates to anything else than bool, that evaluated value is then compared against the actual value of the 
+- If the template evaluates to anything else than bool, that evaluated value is then compared against the actual value of the
   examined field.
 
 ### Jinja2 example:

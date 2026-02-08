@@ -1,8 +1,8 @@
 # pylint: disable=redefined-builtin
 
-from . import filters, globals, tests  # noqa: A004
-from .env import JINJA_ENV
-from .evaluate import evaluate_jinja, evaluate_jinja_recursive, is_template_string
+from pytest_resttest.jinja import filters, globals, tests  # noqa: A004
+from pytest_resttest.jinja.env import JINJA_ENV
+from pytest_resttest.jinja.evaluate import evaluate_jinja, evaluate_jinja_recursive, is_template_string
 
 __all__ = [
     "JINJA_ENV",

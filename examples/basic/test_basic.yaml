@@ -1,0 +1,33 @@
+name: Basic test suite
+
+# Defaults are applied to all tests unless overridden.
+defaults:
+  target:
+    # The ASGI application to test (format: module:attribute).
+    app: examples.basic.server:app
+
+tests:
+  - name: Test index is callable
+
+    # HTTP Request
+    method: GET
+    endpoint: /
+
+    # Expected response
+    status: 200
+    response: "Hello, World!"
+
+  - name: Targeting http service
+    # Overrides target from defaults. Instead of specifying import path to ASGI app, specifying a full URL to the remote service.
+    target: https://jsonplaceholder.typicode.com/
+
+    # The rest of the test is similar.
+    method: GET
+    endpoint: /todos/1
+
+    status: 200
+    response:
+      userId: 1
+      id: 1
+      title: "delectus aut autem"
+      completed: false

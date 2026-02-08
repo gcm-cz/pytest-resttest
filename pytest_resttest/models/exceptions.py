@@ -4,21 +4,15 @@ import pydantic
 
 
 class RestAssertionError(AssertionError):
-    """
-    Exception raised when a REST request does not match expected values.
-    """
+    """Exception raised when a REST request does not match expected values."""
 
 
 class SuiteLoadError(Exception):
-    """
-    Exception raised when a test suite cannot be loaded.
-    """
+    """Exception raised when a test suite cannot be loaded."""
 
 
 class TestConfigError(pydantic.BaseModel):
-    """
-    Model representing a single error in individual test.
-    """
+    """Model representing a single error in individual test."""
 
     loc: list[str | int]
     type: str
@@ -28,17 +22,13 @@ class TestConfigError(pydantic.BaseModel):
 
 
 class JinjaEvaluateError(TestConfigError):
-    """
-    Model representing a single error caused by Jinja template evaluation.
-    """
+    """Model representing a single error caused by Jinja template evaluation."""
 
     type: str = "template_evaluate_error"
 
 
 class TestMalformed(AssertionError):
-    """
-    Exception raised when a test is malformed.
-    """
+    """Exception raised when a test is malformed."""
 
     def __init__(self, errors: list[TestConfigError]) -> None:
         self.errors = errors

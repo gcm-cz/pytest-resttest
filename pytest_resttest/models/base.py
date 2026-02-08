@@ -3,8 +3,7 @@ from pydantic import ConfigDict
 
 
 class BaseModel(pydantic.BaseModel):
-    """
-    Base class for resttest models.
+    """Base class for resttest models.
 
     The extra="forbid" is mandatory for YAML to Suite loading works regarding various test and fixture types.
     """

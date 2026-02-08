@@ -1,5 +1,6 @@
 from http import HTTPStatus
 from io import StringIO
+from typing import Any
 
 import pytest
 
@@ -14,7 +15,7 @@ from pytest_resttest.lib.yaml import YAML
         ("!partial [1, 2, 3]", PartialList),
     ],
 )
-def test_load_types(yaml, expected_class):
+def test_load_types(yaml: str, expected_class: type[object]) -> None:
     io = StringIO(yaml)
     assert YAML().load(io).__class__ is expected_class
 
@@ -32,7 +33,7 @@ def test_load_types(yaml, expected_class):
         ("{a: 1, b: 2}", {"a": 1, "b": 2}),
     ],
 )
-def test_load(yaml, expected_data):
+def test_load(yaml: str, expected_data: Any) -> None:
     io = StringIO(yaml)
     assert YAML().load(io) == expected_data
 
@@ -41,36 +42,36 @@ def test_load(yaml, expected_data):
     "data,expected_yaml",
     [
         (
-            Unsorted([1, 2, 3]),
-            """!unsorted
+                Unsorted([1, 2, 3]),
+                """!unsorted
 - 1
 - 2
 - 3
 """,
         ),
         (
-            PartialList([1, 2, 3]),
-            """!partial
+                PartialList([1, 2, 3]),
+                """!partial
 - 1
 - 2
 - 3
 """,
         ),
         (
-            None,
-            """null
+                None,
+                """null
 ...
 """,
         ),
         (
-            HTTPStatus.OK,
-            """200
+                HTTPStatus.OK,
+                """200
 ...
 """,
         ),
     ],
 )
-def test_dump(data, expected_yaml):
+def test_dump(data: Any, expected_yaml: str) -> None:
     io = StringIO()
     YAML().dump(data, io)
     assert io.getvalue() == expected_yaml

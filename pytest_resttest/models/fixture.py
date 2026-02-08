@@ -18,7 +18,7 @@ from pytest_resttest.models.base import BaseModel
 
 if TYPE_CHECKING:
     from pytest_resttest.models.suite import Suite
-    from pytest_resttest.models.test_types.base import BaseTest
+    from pytest_resttest.test_types.base import BaseTest
 
 
 class FixtureType(Enum):
@@ -35,7 +35,8 @@ FixtureParamsT_contra = TypeVar("FixtureParamsT_contra", bound=PydanticBaseModel
 class SuiteLevelFixture(Protocol):
     """Protocol for a fixture that is applied at the suite level."""
 
-    def __call__(self, suite: Suite, exit_stack: AsyncExitStack, context: dict[str, Any]) -> AsyncGenerator[Any, Any]: ...
+    def __call__(self, suite: Suite, exit_stack: AsyncExitStack, context: dict[str, Any]) -> AsyncGenerator[Any, Any]:
+        """Fixture code to be executed"""
 
 
 @runtime_checkable
@@ -48,7 +49,8 @@ class SuiteLevelFixtureWithParams(Protocol[FixtureParamsT_contra]):
         exit_stack: AsyncExitStack,
         context: dict[str, Any],
         params: FixtureParamsT_contra,
-    ) -> AsyncGenerator[Any, Any]: ...
+    ) -> AsyncGenerator[Any, Any]:
+        """Fixture code to be executed"""
 
 
 @runtime_checkable
@@ -61,7 +63,8 @@ class TestLevelFixture(Protocol):
         test: BaseTest,
         exit_stack: AsyncExitStack,
         context: dict[str, Any],
-    ) -> AsyncGenerator[Any, Any]: ...
+    ) -> AsyncGenerator[Any, Any]:
+        """Fixture code to be executed"""
 
 
 @runtime_checkable
@@ -75,7 +78,8 @@ class TestLevelFixtureWithParams(Protocol[FixtureParamsT_contra]):
         exit_stack: AsyncExitStack,
         context: dict[str, Any],
         params: FixtureParamsT_contra,
-    ) -> AsyncGenerator[Any, Any]: ...
+    ) -> AsyncGenerator[Any, Any]:
+        """Fixture code to be executed"""
 
 
 type Fixture[FixtureParamsT_contra: PydanticBaseModel] = (

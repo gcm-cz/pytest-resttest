@@ -3,19 +3,36 @@ from typing import Any
 
 from jinja2 import Undefined
 
-from .env import JINJA_ENV
+from pytest_resttest.jinja.env import JINJA_ENV
+from pytest_resttest.models.exceptions import JinjaEvaluateError, TestConfigError, TestMalformed
 
 
 def is_template_string(maybe_template: str) -> bool:
-    """Check if the input is a Jinja2 template."""
+    """
+    Check if the input is a Jinja2 template.
+
+    Args:
+        maybe_template: The string to check.
+
+    Returns:
+        True if the string contains Jinja2 template syntax, False otherwise.
+
+    """
     return "{" in maybe_template and ("{%" in maybe_template or "{{" in maybe_template or "{#" in maybe_template)
 
 
 async def evaluate_jinja(template: str, context: Mapping[str, Any] | None = None) -> Any:
     """
     Evaluate value via jinja2, with optional context.
-    """
 
+    Args:
+        template: The Jinja2 template string to evaluate.
+        context: The context dictionary to use for rendering.
+
+    Returns:
+        The rendered result, or the original template if it's not a Jinja2 template.
+
+    """
     if not is_template_string(template):
         return template
 
@@ -25,8 +42,7 @@ async def evaluate_jinja(template: str, context: Mapping[str, Any] | None = None
     rendered = await JINJA_ENV.from_string(template).render_async(**context)
 
     if isinstance(rendered, Undefined):
-        # pylint: disable=protected-access
-        rendered._fail_with_undefined_error()
+        rendered._fail_with_undefined_error()  # noqa: SLF001
 
     return rendered
 
@@ -36,11 +52,18 @@ async def evaluate_jinja_recursive(
 ) -> Any:
     """
     Recursively evaluate Jinja templates in a string, dict, or list.
+
+    Args:
+        template: The input which may contain Jinja templates.
+        context: The context dictionary to use for rendering.
+        loc: The location path in the data structure for error reporting.
+
+    Returns:
+        The input with all Jinja templates evaluated.
+
+    Raises:
+        TestMalformed: If any Jinja evaluation fails.
     """
-
-    # pylint: disable=import-outside-toplevel
-    from ..models.exceptions import JinjaEvaluateError, TestConfigError, TestMalformed
-
     if not loc:
         loc = []
 

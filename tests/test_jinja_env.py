@@ -86,7 +86,9 @@ async def test_jinja_environment(template: str, context: dict[str, Any], expecte
 @pytest.mark.asyncio
 async def test_jinja_store() -> None:
     store = StoredResult()
-    assert_that(await JINJA_ENV.from_string("{{ '123' | int | store('my_var') }}").render_async(storedResult=store)).is_equal_to(123)
+    assert_that(await JINJA_ENV.from_string("{{ '123' | int | store('my_var') }}").render_async(storedResult=store)).is_equal_to(
+        123
+    )
     assert_that(await JINJA_ENV.from_string("{{ storedResult.my_var }}").render_async(storedResult=store)).is_equal_to(123)
 
     with pytest.raises(ItemNotStoredError):

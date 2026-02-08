@@ -1,0 +1,12 @@
+name: Database query example
+
+tests:
+  - name: Test query execution
+    target:
+      import: examples.db_query.db:db
+    queries:
+      - query: "SELECT ? AS `greeting`"
+        args:
+          - "Hello, World!"
+    responses:
+      - - greeting: "Hello, World!"

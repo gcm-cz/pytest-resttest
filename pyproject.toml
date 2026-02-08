@@ -27,6 +27,7 @@ dependencies = [
     "isodate (>=0.7.2,<0.8.0)",
     "asgi-lifespan (>=2.1.0,<3.0.0)",
     "orjson (>=3.11.5,<4.0.0)",
+    "python-multipart (>=0.0.21,<0.0.22)",
 ]
 
 [tool.poetry.urls]
@@ -40,6 +41,10 @@ myproject = "pytest_resttest.pytest_hooks"
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
+
+[tool.poetry.dependencies]
+
+gcm-asyncdb = { path = "../asyncdb", develop = true }
 
 [tool.poetry.group.dev.dependencies]
 types-jinja2 = "^2.11.9"
@@ -62,7 +67,16 @@ disable = [
     "missing-module-docstring",
     "too-few-public-methods",
     "duplicate-code",
-    "invalid-name",
+    "invalid-name", # Handled by ruff
+    "protected-access", # Handled by ruff
+    "unused-argument", # Handled by ruff
+    "too-many-branches", # Handled by ruff
+    "import-outside-toplevel", # Handled by ruff
+    "too-many-return-statements", # Handled by ruff
+    "broad-exception-caught", # Handled by ruff
+    "raise-missing-from", # Handled by ruff
+    "no-self-use", # Handled by ruff
+    "unnecessary-dunder-call", # Handled by ruff
 ]
 enable = [
     "useless-suppression"
@@ -100,6 +114,7 @@ disable_error_code = [
 
 [tool.ruff]
 line-length = 130
+preview = true
 
 [tool.ruff.lint]
 # see https://docs.astral.sh/ruff/rules/ for more information about what checks each option adds
@@ -119,8 +134,69 @@ select = [
     "YTT", # flake8-annotations
     "C4", # flake8-comprehension
     "G", # flake8-logging-format
+
+    "FAST", # FastAPI
+    "ANN", # flake8-annotations
+    "BLE", # broad-except (pylint)
+    "FBT", # using bool as positional argument
+    "EXE", # executable without sheebang
+    "FIX", # fixme and todo comments (pylint)
+    "LOG", # logging-format-interpolation (pylint)
+    "PIE", # misc lints
+    "Q", # disallow single quotes
+    "RSE", # raise specific errors
+    "RET", # return linting
+    "SLF", # private member access (pylint)
+    "SIM", # simplify code
+    "SLOT", # __slots__ usage
+    "TC", # TYPE_CHECKING hints
+    "ARG", # unused arguments (pylint)
+    "PTH", # use pathlib instead of strings for files
+    "FLY", # f-strings
+    "PERF", # performance lints
+    "DOC", # docstring lints
+    "D", # doc style
+    "PLC", # pylint
+    "PLE", # pylint
+    "PLR", # pylint
+    "PLW", # pylint
+    "FURB", # misc lints
+    "TRY", # try-except lints
 ]
 ignore = [
     "N818", # https://docs.astral.sh/ruff/rules/error-suffix-on-exception-name/
     "S608", # https://docs.astral.sh/ruff/rules/hardcoded-sql-expression/
+    "LOG015", # direct call to logging
+    "TC001", # typing-only-first-party-import
+    "TC002", # typing-only-third-party-import
+    "TC003", # typing-only-standard-library-import
+    "TC006", # runtime-cast-value
+    "D100", # undocumented-public-module
+    "D104", # undocumented-public-package
+    "D105", # undocumented-magic-method
+    "D107", # undocumented-public-init
+    "D200", # unnecessary-multiline-docstring
+    "D202", # blank-line-after-function (conflicts with other lint rule which enforces this)
+    "D203", # incorrect-blank-line-before-class (conflicts with other lint rule which enforces this)
+    "D205", # missing-blank-line-after-summary (we don't use summaries)
+    "D211", # blank-line-before-class (conflicts with other lint rule which enforces this)
+    "D212", # multi-line-summary-first-line (we don't use summaries)
+    "D213", # multi-line-summary-second-line (we don't use summaries)
+    "D400", # missing-trailing-period (this is too strict)
+    "D401", # non-imperative-modd (fuck this)
+    "D404", # docstring-starts-with-this (fuck this)
+    "D415", # missing-terminal-punctuation (fuck this)
+    "DOC201", # docstring-missing-returns, as any FastAPI endpoint is missing what ruff expects.
+    "TRY003", # raise-vanilla-args (we use messages in exceptions everywhere)
+    "TRY400", # logging.error in catch block... you often want to log multiple lines, and only one is exception
+    "TRY401", # verbose-log-message - `logging.exception(exc)` is not bad.
+    "ANN401", # usage of Any
 ]
+
+[tool.ruff.lint.pylint]
+max-args = 8
+max-positional-args = 8
+allow-dunder-method-names = ["__get_pydantic_core_schema__"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"

@@ -1,0 +1,38 @@
+name: Demonstrate various body types in HTTP requests.
+
+defaults:
+  target:
+    app: examples.http_body_types.server:app
+
+tests:
+  - name: Simple text body
+    method: POST
+    endpoint: /text
+
+    # Sent as plain text.
+    body: "world"
+
+    status: 200
+    response: "Hello, world!"
+
+  - name: JSON body
+    method: POST
+    endpoint: /json
+
+    # Encoded as JSON
+    json:
+      who: "world"
+
+    status: 200
+    response: "Hello, world!"
+
+  - name: Form data body
+    method: POST
+    endpoint: /form
+
+    # Encoded as application/x-www-form-urlencoded
+    form:
+      who: "world"
+
+    status: 200
+    response: "Hello, world!"

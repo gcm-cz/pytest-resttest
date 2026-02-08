@@ -1,0 +1,23 @@
+name: Example demonstrating uploading of files
+
+defaults:
+  target:
+    app: examples.http_body_file_upload.server:app
+
+tests:
+  - name: Test file upload
+    method: POST
+    endpoint: /upload
+    files:
+      my_document:
+        filename: some-custom-filename.txt
+        path: file.txt
+        contentType: text/plain
+    form:
+      additional_field: Oh, hi!
+    status: 200
+    response:
+      filename: some-custom-filename.txt
+      content_type: text/plain
+      content: "Hello, world!\n"
+      additional_field: "Oh, hi!"

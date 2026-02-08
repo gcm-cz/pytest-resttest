@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import curses
 import sys
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, ClassVar, override
 
 from termcolor import colored
 
@@ -10,15 +10,12 @@ from pytest_resttest.reporter.base import ReporterInterface
 
 if TYPE_CHECKING:
     from pytest_resttest.models.suite import Suite
-    from pytest_resttest.models.test_types.base import BaseTest
+    from pytest_resttest.test_types.base import BaseTest
 
 
 class ConsoleReporter(ReporterInterface):
     # pylint: disable=too-many-instance-attributes
-
-    """
-    Test reporter that outputs results to the console.
-    """
+    """Test reporter that outputs results to the console."""
 
     COLOR_INFO: ClassVar[str] = "blue"
     COLOR_ERROR: ClassVar[str] = "red"
@@ -42,9 +39,7 @@ class ConsoleReporter(ReporterInterface):
         self.width = self.window.getmaxyx()[1]
 
     def _centered_text(self, text: str, divider: str = "-") -> str:
-        """
-        Center the text within the console width, using a divider character.
-        """
+        """Center the text within the console width, using a divider character."""
         text_len = len(text) + 2
 
         if text_len >= self.width:
@@ -58,15 +53,17 @@ class ConsoleReporter(ReporterInterface):
         return f"{divider * padding} {text} {divider * (padding + remainder)}"
 
     def _write(self, text: str) -> None:
-        """
-        Write text to the console output.
-        """
+        """Write text to the console output."""
         print(text, file=self.output)
 
+    @override
     def report_start(self) -> None:
+        """Called at the start of the test run."""
         self._write(colored("Starting tests...", self.COLOR_INFO))
 
+    @override
     def report_end(self) -> None:
+        """Called at the end of the test run."""
         if self.count_failed == 0:
             self._write(colored(self._centered_text("Tests SUCCEEDED", "="), self.COLOR_SUCCESS))
         else:
@@ -79,7 +76,9 @@ class ConsoleReporter(ReporterInterface):
 
         self._write(colored(self._centered_text("", "="), self.COLOR_DEBUG))
 
+    @override
     def report_suite_start(self, suite: Suite) -> None:
+        """Called at the start of each test suite."""
         self._write(
             colored(
                 self._centered_text(f"Running test suite: {suite.name}"),
@@ -92,7 +91,10 @@ class ConsoleReporter(ReporterInterface):
         self.suite_failed = 0
         self.suite_skipped = 0
 
+    @override
     def report_suite_end(self, suite: Suite) -> None:
+        """Called at the end of each test suite."""
+
         if self.suite_failed == 0:
             self._write(
                 colored(
@@ -118,18 +120,26 @@ class ConsoleReporter(ReporterInterface):
             )
         )
 
+    @override
     def report_test_start(self, suite: Suite, test: BaseTest) -> None:
-        pass
+        """Called at the start of each test."""
 
+    @override
     def report_test_skip(self, suite: Suite, test: BaseTest) -> None:
+        """Called when a test is skipped."""
         self._write(colored(f"  - {test.name} - SKIPPED", self.COLOR_SKIP))
 
+    @override
     def report_test_fail(self, suite: Suite, test: BaseTest, exc: Exception) -> None:
+        """Called when a test fails."""
         self._write(colored(f"  - {test.name} - FAILED", self.COLOR_ERROR))
         self._write(colored(f"    Error: {exc}", self.COLOR_DEBUG))
 
+    @override
     def report_test_pass(self, suite: Suite, test: BaseTest) -> None:
+        """Called when a test passes."""
         self._write(colored(f"  - {test.name} - PASSED", self.COLOR_SUCCESS))
 
+    @override
     def report_test_end(self, suite: Suite, test: BaseTest) -> None:
-        pass
+        """Called at the end of each test."""

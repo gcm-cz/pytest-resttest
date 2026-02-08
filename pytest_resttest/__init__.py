@@ -1,19 +1,19 @@
-from .compare import PartialList, Unsorted, complex_compare
-from .jinja import JINJA_ENV, evaluate_jinja, evaluate_jinja_recursive, is_template_string
-from .lib import format_struct, indent
-from .models import PartialSuite, Suite, SuiteDefaults
-from .models.fixture import FixtureType
-from .models.test_types.base import BaseTest
-from .models.test_types.db import DatabaseQuery, DatabaseTarget, MySQLConfig, Query
-from .models.test_types.http import (
+from pytest_resttest.compare import PartialList, Unsorted, complex_compare
+from pytest_resttest.jinja import JINJA_ENV, evaluate_jinja, evaluate_jinja_recursive, is_template_string
+from pytest_resttest.lib import format_struct, indent
+from pytest_resttest.models import PartialSuite, Suite, SuiteDefaults
+from pytest_resttest.models.fixture import FixtureType
+from pytest_resttest.reporter import ConsoleReporter, ReporterInterface
+from pytest_resttest.test_types.base import BaseTest
+from pytest_resttest.test_types.db import DatabaseQuery, DatabaseTarget, MySQLConfig, Query
+from pytest_resttest.test_types.http import (
     HttpTestBase,
     HttpTestFormBody,
     HttpTestJsonBody,
     HttpTestPlainBody,
 )
-from .models.test_types.sleep import SleepTest
-from .reporter import ConsoleReporter, ReporterInterface
-from .runner import TestRunner
+from pytest_resttest.test_types.sleep import SleepTest
+from pytest_resttest.test_types.wait_for_success import WaitForSuccess
 
 __all__ = [
     "JINJA_ENV",
@@ -33,8 +33,8 @@ __all__ = [
     "SleepTest",
     "Suite",
     "SuiteDefaults",
-    "TestRunner",
     "Unsorted",
+    "WaitForSuccess",
     "complex_compare",
     "evaluate_jinja",
     "evaluate_jinja_recursive",
@@ -43,6 +43,5 @@ __all__ = [
     "is_template_string",
 ]
 
-
-Suite.model_rebuild()
-PartialSuite.model_rebuild()
+Suite.model_rebuild()  # noqa: RUF067
+PartialSuite.model_rebuild()  # noqa: RUF067

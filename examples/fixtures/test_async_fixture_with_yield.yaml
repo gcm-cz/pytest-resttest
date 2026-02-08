@@ -1,0 +1,9 @@
+name: async fixture
+
+fixtures:
+  - async_fixture_with_yield
+
+tests:
+  - name: test fixture has been applied
+    template: "{{ fixtures.async_fixture_with_yield }}"
+    result: "async yielded fixture value"

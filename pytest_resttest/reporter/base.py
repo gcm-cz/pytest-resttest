@@ -5,13 +5,11 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from pytest_resttest.models.suite import Suite
-    from pytest_resttest.models.test_types.base import BaseTest
+    from pytest_resttest.test_types.base import BaseTest
 
 
 class ReporterInterface(ABC):
-    """
-    Interface for reporting test execution events.
-    """
+    """Interface for reporting test execution events."""
 
     @abstractmethod
     def report_start(self) -> None:

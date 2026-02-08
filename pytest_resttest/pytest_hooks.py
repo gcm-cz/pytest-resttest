@@ -1,39 +1,93 @@
 from __future__ import annotations
 
-import asyncio
+import logging
 import os
-from collections.abc import Generator
+from collections.abc import Generator, AsyncGenerator
 from contextlib import AsyncExitStack
+from functools import partial
 from pathlib import PosixPath
-from typing import Any, cast
+from typing import Any, override
 
 import pytest
 from _pytest._code.code import ExceptionInfo, TerminalRepr, TracebackStyle
+from pytest_asyncio.plugin import Coroutine, _make_asyncio_fixture_function
 
+from pytest_resttest import FixtureType
 from pytest_resttest.models import Suite
 from pytest_resttest.models.exceptions import RestAssertionError, TestMalformed
-from pytest_resttest.models.test_types.base import BaseTest
+from pytest_resttest.models.fixture import ParametrizedFixture
+from pytest_resttest.test_types.base import BaseTest
 
 
-class YamlFile(pytest.File):
-    """
-    Represents a pytest node for a YAML test suite.
-    """
+class YamlFile(pytest.Module):
+    """Represents a pytest node for a YAML test suite."""
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        *args: Any,
+        **kwargs: Any
+    ) -> None:
         super().__init__(*args, **kwargs)
-        self.rest_suite: Suite | None = None
-        self.rest_loop = asyncio.get_event_loop()
-        self.rest_exit_stack: AsyncExitStack | None = None
+        self.rest_suite: Suite = Suite.load_suite_from_file(self.path)
         self.rest_context: dict[str, Any] = {}
+
+        self.add_marker(pytest.mark.asyncio(loop_scope="module"), append=False)
+
+        _make_asyncio_fixture_function(self._setup_suite, loop_scope="module")
+
+        self.session._fixturemanager._register_fixture(
+            name="_setup_suite",
+            scope="module",
+            func=self._setup_suite,
+            nodeid=self.nodeid,
+            autouse=True,
+        )
+
+        for name, (scope, fixture_callable, params_type) in Suite.__fixture_types__.items():
+            # Try to find fixture in the suite's requested fixtures
+            for fixture in self.rest_suite.fixtures:
+                if isinstance(fixture, ParametrizedFixture) and fixture.name == name:
+                    self.session._fixturemanager._register_fixture(
+                        name=name,
+                        scope="module" if scope == FixtureType.SUITE else "function",
+                        func=partial(
+                            fixture_callable,
+                            suite=self.rest_suite,
+                            context=self.rest_context,
+                            params=fixture.params,
+                        ),
+                        nodeid=self.nodeid,
+                    )
+                    break
+            else:
+                self.session._fixturemanager._register_fixture(
+                    name=name,
+                    scope="module" if scope == FixtureType.SUITE else "function",
+                    func=partial(
+                        fixture_callable,
+                        suite=self.rest_suite,
+                        context=self.rest_context,
+                    ),
+                    nodeid=self.nodeid,
+                )
+
+    async def _setup_suite(self) -> AsyncGenerator[tuple[AsyncExitStack, dict[str, Any]]]:
+        """Fixture used to do async setup and teardown of the suite."""
+        async with AsyncExitStack() as stack:
+            context = await self.rest_suite.setup(stack)
+            try:
+                yield stack, context
+            finally:
+                await self.rest_suite.teardown(stack)
 
     def collect(self) -> Generator[YamlTest]:
         """
         Collect YAML files.
+
+        Yields:
+            The collected YAML test cases.
+
         """
-
-        self.rest_suite = Suite.load_suite_from_file(str(self.path))
-
         for spec in self.rest_suite.tests:
             yield YamlTest.from_parent(
                 self,
@@ -42,63 +96,61 @@ class YamlFile(pytest.File):
                 spec=spec,
             )
 
-    def setup(self) -> None:
-        """
-        Setup the yaml file node.
-        """
-
-        self.rest_exit_stack, self.rest_context = self.rest_loop.run_until_complete(self.rest_suite.setup())
-
-    def teardown(self) -> None:
-        """
-        Teardown the yaml file node.
-        """
-
-        self.rest_loop.run_until_complete(self.rest_suite.teardown(self.rest_exit_stack))
-
     def reportinfo(self) -> tuple[os.PathLike[str] | str, int | None, str]:
         """
         Return the file path and the number of tests.
-        """
 
+        Returns:
+            A tuple containing the file path, line number (0), and suite name.
+
+        """
         return self.path, 0, self.rest_suite.safe_name
 
 
-class YamlTest(pytest.Item):
-    """
-    Represents a single test case within a YAML test suite.
-    """
+class YamlTest(Coroutine):
+    """Represents a single test case within a YAML test suite."""
 
     def __init__(
         self,
+        name: str,
+        parent: YamlFile,
         *args: Any,
         suite: Suite,
         spec: BaseTest,
         lineno: int | None = None,
         **kwargs: Any,
     ) -> None:
-        super().__init__(*args, **kwargs)
-        self.suite = suite
-        self.spec = spec
-        self.loop = asyncio.get_event_loop()
-        self.lineno = lineno
-
-    def runtest(self) -> None:
-        """
-        Run the test.
-        """
-
-        yaml_file = self.parent
-        while yaml_file and not isinstance(yaml_file, YamlFile):
-            yaml_file = yaml_file.parent
-
-        if not yaml_file:
-            raise RuntimeError("Test can be run only within a YamlFile context.")
-
-        self.loop.run_until_complete(
-            self.suite.run_test(self.spec, cast(YamlFile, yaml_file).rest_exit_stack, cast(YamlFile, yaml_file).rest_context)
+        super().__init__(
+            name, parent,
+            *args,
+            callobj=self._run_test,
+            originalname=name,
+            **kwargs
         )
 
+        self.suite = suite
+        self.spec = spec
+        self.lineno = lineno
+        self.add_marker(pytest.mark.asyncio(loop_scope="module"), append=False)
+
+        self.fixturenames = [
+            *self.session._fixturemanager._getautousenames(self),
+            *(fixture if isinstance(fixture, str) else fixture.name for fixture in self.suite.fixtures)
+        ]
+
+    async def _run_test(self) -> None:
+        logging.warning(self.funcargs)
+
+        stack, context = self.funcargs.get("_setup_suite")
+        context["fixtures"] = self.funcargs
+
+        await self.suite.run_test(
+            self.spec,
+            stack,
+            context
+        )
+
+    @override
     def repr_failure(
         self,
         excinfo: ExceptionInfo[BaseException],
@@ -106,8 +158,15 @@ class YamlTest(pytest.Item):
     ) -> str | TerminalRepr:
         """
         Return a string representation of the failure.
-        """
 
+        Args:
+            excinfo: Information about the exception that occurred.
+            style: The style of traceback to use (optional).
+
+        Returns:
+            A string or TerminalRepr representing the failure.
+
+        """
         if isinstance(excinfo.value, RestAssertionError):
             return str(excinfo.value)
 
@@ -116,11 +175,15 @@ class YamlTest(pytest.Item):
 
         return super().repr_failure(excinfo)
 
+    @override
     def reportinfo(self) -> tuple[os.PathLike[str] | str, int | None, str]:
         """
         Report information about the test case.
-        """
 
+        Returns:
+            A tuple containing the file path, line number, and test name of this test case.
+
+        """
         return (
             self.parent.path,
             self.lineno + 1 if self.lineno else None,
@@ -129,7 +192,17 @@ class YamlTest(pytest.Item):
 
 
 def pytest_collect_file(parent: pytest.Item, file_path: PosixPath) -> YamlFile | None:
-    """Collect pytest files."""
+    """
+    Pytest hook to collect pytest-resttest test suites.
+
+    Args:
+        parent: The parent pytest item.
+        file_path: The path to the file being collected.
+
+    Returns:
+        A YamlFile instance if the file is a valid test suite, otherwise None.
+
+    """
     if file_path.suffix == ".yaml" and file_path.name.startswith("test_"):
         return YamlFile.from_parent(parent, path=file_path)
     return None

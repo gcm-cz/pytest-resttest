@@ -22,7 +22,15 @@ class BaseTest(BaseModel):
 
     @abstractmethod
     async def __call__(self, suite: Suite, exit_stack: AsyncExitStack, context: dict[str, Any]) -> None:
-        """Execute the test logic. Raise an exception if the test should be reported as failed."""
+        """
+        Execute the test logic. Raise an exception if the test should be reported as failed.
+
+        Args:
+            suite: The test suite this test belongs to.
+            exit_stack: An AsyncExitStack for managing context managers.
+            context: A dictionary for sharing data between tests.
+
+        """
 
     @property
     def safe_name(self) -> str:

@@ -11,24 +11,26 @@ from pytest_resttest.models.suite import Suite
 
 
 class Evaluate(BaseModel):
-    """
-    Evaluate fixture, same as Evaluate test but without result comparison.
-    """
+    """Evaluate fixture, same as Evaluate test but without result comparison."""
 
     template: str = Field(description="Template to be evaluated.")
 
 
 async def evaluate_fixture(
-    suite: Suite,
-    exit_stack: AsyncExitStack,
+    suite: Suite,  # noqa: ARG001
+    exit_stack: AsyncExitStack,  # noqa: ARG001
     context: dict[str, Any],
     params: Evaluate,
-) -> AsyncGenerator[Any, Any]:
+) -> AsyncGenerator[None]:
     """
     Fixture to evaluate any template before test runs. Intended usage is to pre-fill storedResult with values for tests.
-    """
-    # pylint: disable=unused-argument
 
+    Args:
+        suite: The test suite.
+        exit_stack: The exit stack for managing async context.
+        context: Jinja2 context.
+        params: Fixture arguments.
+    """
     await evaluate_jinja(params.template, context)
     yield
 
