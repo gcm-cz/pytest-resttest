@@ -1,0 +1,12 @@
+name: Database from fixture example
+
+tests:
+  - name: Test database query from fixture
+    target:
+      fixture: db_fixture
+    queries:
+      - query: "SELECT ? AS `greeting`"
+        args:
+          - "Hello, World!"
+    responses:
+      - - greeting: "Hello, World!"

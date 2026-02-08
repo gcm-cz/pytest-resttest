@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from abc import abstractmethod
+from collections.abc import Set
 from contextlib import AsyncExitStack
 from typing import TYPE_CHECKING, Any
 
@@ -19,6 +20,14 @@ class BaseTest(BaseModel):
     name: str
     desc: str | None = Field(None, alias="description")
     skip: bool = False
+
+    def required_fixtures(self, suite: Suite) -> Set[str]:  # noqa: PLR6301, ARG002
+        """
+        Returns a set of fixture names that are required by this test.
+        This can be overridden by subclasses to specify which fixtures they require.
+        """
+
+        return set()
 
     @abstractmethod
     async def __call__(self, suite: Suite, exit_stack: AsyncExitStack, context: dict[str, Any]) -> None:

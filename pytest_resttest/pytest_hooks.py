@@ -153,6 +153,7 @@ class YamlTest(Coroutine):
         self.fixturenames = [
             *self.session._fixturemanager._getautousenames(self),  # noqa: SLF001
             *(fixture if isinstance(fixture, str) else fixture.name for fixture in self.suite.fixtures),
+            *(fixture for fixture in self.spec.required_fixtures(suite)),
         ]
 
     async def _run_test(self) -> None:

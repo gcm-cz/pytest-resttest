@@ -1,5 +1,5 @@
 import importlib
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Set
 from contextlib import AsyncExitStack
 from typing import Any, ClassVar, cast, override
 from urllib.parse import parse_qs, urlparse, urlunparse
@@ -15,7 +15,7 @@ from pytest_resttest.compare.repr import boxed
 from pytest_resttest.jinja.evaluate import evaluate_jinja
 from pytest_resttest.lib import format_struct
 from pytest_resttest.models.exceptions import JinjaEvaluateError, RestAssertionError, TestConfigError, TestMalformed
-from pytest_resttest.models.http_types import ASGITarget, Cookies, Headers, HttpTarget, Loc, Query, ScalarType
+from pytest_resttest.models.http_types import ASGITarget, Cookies, FixtureTarget, Headers, HttpTarget, Loc, Query, ScalarType
 from pytest_resttest.models.suite import Suite
 from pytest_resttest.test_types.base import BaseTest
 
@@ -37,6 +37,18 @@ class HttpTestBase(BaseTest):
     partial: bool = True
 
     _client_pool: ClassVar[dict[str, AsyncClient]] = {}
+
+    @override
+    def required_fixtures(self, suite: Suite) -> Set[str]:
+        fixtures = set(super().required_fixtures(suite))
+
+        if self.target and isinstance(self.target, FixtureTarget):
+            fixtures.add(self.target.fixture)
+
+        elif suite.defaults.target and isinstance(suite.defaults.target, FixtureTarget):
+            fixtures.add(suite.defaults.target.fixture)
+
+        return fixtures
 
     @staticmethod
     async def _process_dict(
@@ -412,6 +424,26 @@ class HttpTestBase(BaseTest):
             imported_module = importlib.import_module(module)
             app = getattr(imported_module, symbol)
             cache_key = target.app
+
+            transport = ASGITransport(app=app, raise_app_exceptions=False)
+            base_url = "http://resttest"
+
+            if client_pool.get(cache_key) is None:
+                await stack.enter_async_context(LifespanManager(app))
+
+        elif isinstance(target, FixtureTarget):
+            app = context.get("fixtures", {}).get(target.fixture)
+            cache_key = target.fixture
+
+            if not callable(app):
+                raise TestMalformed([
+                    TestConfigError(
+                        loc=["target"],
+                        type="type_error",
+                        msg=f"Fixture '{target.fixture}' did not return a callable ASGI app.",
+                        input=target,
+                    )
+                ])
 
             transport = ASGITransport(app=app, raise_app_exceptions=False)
             base_url = "http://resttest"

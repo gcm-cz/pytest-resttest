@@ -1,0 +1,12 @@
+name: Retrieve app from fixture
+
+defaults:
+  target:
+    fixture: app
+
+tests:
+  - name: "Call endpoint"
+    endpoint: "/"
+    method: "GET"
+    status: 200
+    response: "Hello, World!"

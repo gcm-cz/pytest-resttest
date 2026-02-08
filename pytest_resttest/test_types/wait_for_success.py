@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import Set
 from contextlib import AsyncExitStack
 from typing import Annotated, Any, override
 
@@ -26,6 +27,17 @@ class WaitForSuccess(BaseTest):
     )
 
     wait_for: Annotated[SerializeAsAny[BaseTest], BeforeValidator(validate_test_types)]
+
+    @override
+    def required_fixtures(self, suite: Suite) -> Set[str]:
+        """
+        Returns required fixtures for this test suite.
+        """
+
+        return {
+            *super().required_fixtures(suite),
+            *self.wait_for.required_fixtures(suite),
+        }
 
     @override
     async def __call__(self, suite: Suite, exit_stack: AsyncExitStack, context: dict[str, Any]) -> None:

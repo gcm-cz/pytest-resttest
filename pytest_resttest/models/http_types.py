@@ -10,6 +10,12 @@ class ASGITarget(BaseModel):
     app: str
 
 
+class FixtureTarget(BaseModel):
+    """Model describing ASGI application retrieved from fixture call."""
+
+    fixture: str
+
+
 type Loc = list[str | int]
 
 type ScalarType = str | int | float | bool
@@ -17,4 +23,4 @@ type Headers = Jinja[dict[str, Jinja[ScalarType | None] | list[Jinja[ScalarType]
 type Cookies = Jinja[dict[str, Jinja[ScalarType | None] | list[Jinja[ScalarType]]] | list[tuple[str, Jinja[ScalarType]]]]
 type Query = Jinja[dict[str, Jinja[ScalarType | None] | list[Jinja[ScalarType]]] | list[tuple[str, Jinja[ScalarType]]]]
 
-type HttpTarget = AnyHttpUrl | ASGITarget | str
+type HttpTarget = AnyHttpUrl | ASGITarget | FixtureTarget | str

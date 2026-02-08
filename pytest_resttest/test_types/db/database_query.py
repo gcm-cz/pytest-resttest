@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Mapping, Set
 from contextlib import AsyncExitStack
 from typing import Any, ClassVar, Literal, Self, override
 
@@ -15,7 +15,7 @@ from pytest_resttest.models.jinja import Jinja
 from pytest_resttest.models.suite import Suite
 from pytest_resttest.test_types.base import BaseTest
 from pytest_resttest.test_types.db.models.query import Query
-from pytest_resttest.test_types.db.models.target import DatabaseTarget
+from pytest_resttest.test_types.db.models.target import DatabaseTarget, FixtureDatabaseTarget
 from pytest_resttest.test_types.db.pool import TransactionFactoryPool
 from pytest_resttest.test_types.db.types.dbapi2_protocol import CursorProtocol
 from pytest_resttest.test_types.db.types.protocol import TransactionContextProtocol
@@ -32,6 +32,18 @@ class DatabaseQuery(BaseTest):
     responses: list[Jinja[list[Jinja[list[Any] | dict[str, Any]]] | Literal[True]]] | None = Field(default=None)
 
     partial: bool = True
+
+    def required_fixtures(self, suite: Suite) -> Set[str]:
+        """
+        Returns required fixtures for this test.
+        """
+
+        fixtures = set(super().required_fixtures(suite))
+
+        if isinstance(self.target, FixtureDatabaseTarget):
+            fixtures.add(self.target.fixture)
+
+        return fixtures
 
     @model_validator(mode="after")
     def validate_queries(self) -> Self:

@@ -70,6 +70,14 @@ defaults:
     app: my_project.server:app
 ```
 
+Or an fixture that provides the ASGI application:
+
+```yaml
+defaults:
+  target:
+    fixture: my_asgi_app_fixture
+```
+
 ### `defaults:headers`
 
 Default request headers to be sent with each request. These headers are always sent, each test can then include additional
@@ -217,6 +225,21 @@ async def my_fixture():
 
 # Register the fixture with the pytest-resttest
 Suite.register_fixture("my_setup", FixtureType.SUITE, my_fixture)
+```
+
+or just use pytest fixtures.
+
+```python
+# content of conftest.py
+
+import pytest
+
+
+@pytest.fixture
+def my_fixture():
+    # Setup code here
+    yield
+    # Teardown code here
 ```
 
 The usage is then straightforward:
@@ -391,7 +414,7 @@ tests:
 #### `tests::http:target`
 
 The target application or server where the test case should be executed. This can be either a HTTP(s) URL or an import
-specification for the ASGI application.
+specification for the ASGI application or a fixture name providing instance of ASGI application.
 
 ```yaml
 target: http://localhost:8000/api
@@ -400,6 +423,11 @@ target: http://localhost:8000/api
 ```yaml
 target:
   app: my_project.server:app
+```
+
+```yaml
+target:
+  fixture: pytest_fixture_providing_asgi_app
 ```
 
 When not specified, suite's `defaults:target` is used.

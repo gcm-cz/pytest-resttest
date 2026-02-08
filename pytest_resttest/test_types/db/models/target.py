@@ -12,4 +12,10 @@ class ImportDatabaseTarget(BaseModel):
     import_name: str = Field(alias="import")
 
 
-type DatabaseTarget = ImportDatabaseTarget | MySQLConfig
+class FixtureDatabaseTarget(BaseModel):
+    """Target specifying a fixture which provides a database connection."""
+
+    fixture: str
+
+
+type DatabaseTarget = ImportDatabaseTarget | MySQLConfig | FixtureDatabaseTarget

@@ -5,8 +5,9 @@ from typing import Any
 from asyncdb.aiomysql import TransactionFactory
 
 from pytest_resttest.jinja.evaluate import evaluate_jinja
+from pytest_resttest.models.exceptions import TestConfigError, TestMalformed
 from pytest_resttest.test_types.db.models.mysql import MySQLConfig
-from pytest_resttest.test_types.db.models.target import ImportDatabaseTarget
+from pytest_resttest.test_types.db.models.target import FixtureDatabaseTarget, ImportDatabaseTarget
 from pytest_resttest.test_types.db.types.asyncdb_compat import CompatFactory
 from pytest_resttest.test_types.db.types.dbapi2_compat import DbApi2Factory
 from pytest_resttest.test_types.db.types.dbapi2_protocol import DbApi2Protocol
@@ -36,7 +37,10 @@ class TransactionFactoryPool:
         raise TypeError(f"Unsupported database engine: {type(instance)}.")
 
     async def get(
-        self, config: MySQLConfig | ImportDatabaseTarget, exit_stack: AsyncExitStack, context: dict[str, Any]
+        self,
+        config: MySQLConfig | ImportDatabaseTarget | FixtureDatabaseTarget,
+        exit_stack: AsyncExitStack,
+        context: dict[str, Any],
     ) -> TransactionFactoryProtocol:
         """
         Get a transaction factory based on configuration.
@@ -48,6 +52,9 @@ class TransactionFactoryPool:
 
         Returns:
             A TransactionFactoryProtocol instance based on given config.
+
+        Raises:
+            TestMalformed: If the config does not specify valid database connection information.
         """
 
         if isinstance(config, MySQLConfig):
@@ -65,6 +72,21 @@ class TransactionFactoryPool:
                 instance = TransactionFactory(target)
                 exit_stack.push_async_callback(instance.pool.close)
                 self._pool_cache[key] = self._make_compat(instance, exit_stack)
+        elif isinstance(config, FixtureDatabaseTarget):
+            key = config.fixture
+            if key not in self._pool_cache:
+                db = context.get("fixtures", {}).get(key)
+                if not db or not isinstance(db, (TransactionFactory, DbApi2Protocol)):
+                    raise TestMalformed([
+                        TestConfigError(
+                            loc=["target", "fixture"],
+                            type="type_error",
+                            msg=f"Fixture '{key}' does not return a valid database connection.",
+                            input=str(type(db)),
+                        )
+                    ])
+
+                self._pool_cache[key] = self._make_compat(db, exit_stack)
         else:
             key = str(await evaluate_jinja(config.import_name, context))
             if key not in self._pool_cache:
