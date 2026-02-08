@@ -42,10 +42,6 @@ myproject = "pytest_resttest.pytest_hooks"
 requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
 
-[tool.poetry.dependencies]
-
-gcm-asyncdb = { path = "../asyncdb", develop = true }
-
 [tool.poetry.group.dev.dependencies]
 types-jinja2 = "^2.11.9"
 types-assertpy = "^1"
