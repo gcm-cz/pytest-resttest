@@ -114,7 +114,7 @@ class PartialSuite(BaseModel):
     """
 
     name: str
-    fixtures: list[str | ParametrizedFixture] = Field(default=[])
+    fixtures: list[str | Annotated[ParametrizedFixture, BeforeValidator(validate_fixture)]] = Field(default=[])
     defaults: SuiteDefaults = SuiteDefaults()
     tests: list[Annotated[SerializeAsAny[BaseTest], BeforeValidator(validate_test_types)]] = Field(default=[])
 
@@ -209,6 +209,22 @@ class Suite(PartialSuite):
     __test_types__: ClassVar[set[type[BaseTest]]] = set()
     __fixture_types__: ClassVar[dict[str, tuple[FixtureType, Fixture[Any], type[BaseModel] | None]]] = {}
 
+    _stack: AsyncExitStack | None = None
+
+    @property
+    def stack(self) -> AsyncExitStack:
+        """
+        Get the current AsyncExitStack for the suite. This is set during setup and can be used in tests and fixtures.
+
+        Raises:
+            RuntimeError: If the suite was not properly set up.
+        """
+
+        if self._stack is None:
+            raise RuntimeError("AsyncExitStack is not available outside of the suite setup and test execution context.")
+
+        return self._stack
+
     @model_validator(mode="after")
     def ensure_target_is_specified(self) -> Self:
         """
@@ -283,8 +299,10 @@ class Suite(PartialSuite):
         """Register a new fixture to be used in the suite."""
         cls.__fixture_types__[fixture_name] = (fixture_type, fixture, params_model)  # type: ignore[assignment]
 
-    async def setup(self, stack: AsyncExitStack) -> dict[str, Any]:  # noqa: ARG002
+    async def setup(self, stack: AsyncExitStack) -> dict[str, Any]:
         """Test suite setup."""
+        self._stack = stack
+
         return {
             "suite": self,
             # "fixtures": suite_level_fixture_data,
@@ -293,13 +311,13 @@ class Suite(PartialSuite):
 
     async def teardown(
         self,
-        stack: AsyncExitStack,
-        exc_type: type[BaseException] | None = None,
-        exc: BaseException | None = None,
-        tb: TracebackType | None = None,
+        stack: AsyncExitStack,  # noqa: ARG002
+        exc_type: type[BaseException] | None = None,  # noqa: ARG002
+        exc: BaseException | None = None,  # noqa: ARG002
+        tb: TracebackType | None = None,  # noqa: ARG002
     ) -> None:
         """Test suite teardown."""
-        # await stack.__aexit__(exc_type, exc, tb)
+        self._stack = None
 
     async def run_test(self, test: BaseTest, stack: AsyncExitStack, context: dict[str, Any]) -> None:
         """Run a single test with the provided context and exit stack."""

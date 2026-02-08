@@ -1,9 +1,9 @@
+import pytest_resttest.fixtures
 from pytest_resttest.compare import PartialList, Unsorted, complex_compare
 from pytest_resttest.jinja import JINJA_ENV, evaluate_jinja, evaluate_jinja_recursive, is_template_string
 from pytest_resttest.lib import format_struct, indent
 from pytest_resttest.models import PartialSuite, Suite, SuiteDefaults
 from pytest_resttest.models.fixture import FixtureType
-from pytest_resttest.reporter import ConsoleReporter, ReporterInterface
 from pytest_resttest.test_types.base import BaseTest
 from pytest_resttest.test_types.db import DatabaseQuery, DatabaseTarget, MySQLConfig, Query
 from pytest_resttest.test_types.http import (
@@ -18,7 +18,6 @@ from pytest_resttest.test_types.wait_for_success import WaitForSuccess
 __all__ = [
     "JINJA_ENV",
     "BaseTest",
-    "ConsoleReporter",
     "DatabaseQuery",
     "DatabaseTarget",
     "FixtureType",
@@ -29,7 +28,6 @@ __all__ = [
     "MySQLConfig",
     "PartialList",
     "Query",
-    "ReporterInterface",
     "SleepTest",
     "Suite",
     "SuiteDefaults",
@@ -41,6 +39,7 @@ __all__ = [
     "format_struct",
     "indent",
     "is_template_string",
+    "pytest_resttest",
 ]
 
 Suite.model_rebuild()  # noqa: RUF067

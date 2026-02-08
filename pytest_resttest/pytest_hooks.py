@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import logging
 import os
 from collections.abc import AsyncGenerator, Generator
 from contextlib import AsyncExitStack
@@ -41,31 +40,48 @@ class YamlFile(pytest.Module):
             autouse=True,
         )
 
-        for name, (scope, fixture_callable, _) in Suite.__fixture_types__.items():
+        self.session._fixturemanager._register_fixture(  # noqa: SLF001
+            name="exit_stack",
+            scope="module",
+            func=lambda: self.rest_suite.stack,
+            nodeid=self.nodeid,
+        )
+
+        for name, (scope, fixture_callable, params_type) in Suite.__fixture_types__.items():
             # Try to find fixture in the suite's requested fixtures
-            for fixture in self.rest_suite.fixtures:
+            for idx, fixture in enumerate(self.rest_suite.fixtures):
                 if isinstance(fixture, ParametrizedFixture) and fixture.name == name:
+                    fixture.name = f"_suite_fixture_{name}_{idx}"
+                    func = partial(
+                        cast(TestLevelFixtureWithParams[Any] | SuiteLevelFixtureWithParams[Any], fixture_callable),
+                        suite=self.rest_suite,
+                        context=self.rest_context,
+                        params=fixture.params,
+                    )
+                    func.__name__ = fixture.name  # type: ignore[attr-defined]
+                    _make_asyncio_fixture_function(func, loop_scope="module")
+
                     self.session._fixturemanager._register_fixture(  # noqa: SLF001
-                        name=name,
+                        name=fixture.name,
                         scope="module" if scope == FixtureType.SUITE else "function",
-                        func=partial(
-                            cast(TestLevelFixtureWithParams[Any] | SuiteLevelFixtureWithParams[Any], fixture_callable),
-                            suite=self.rest_suite,
-                            context=self.rest_context,
-                            params=fixture.params,
-                        ),
+                        func=func,
                         nodeid=self.nodeid,
                     )
-                    break
-            else:
+
+            # Register the fixture to be used.
+            if params_type is None:
+                func = partial(
+                    fixture_callable,
+                    suite=self.rest_suite,
+                    context=self.rest_context,
+                )
+                func.__name__ = name  # type: ignore[attr-defined]
+                _make_asyncio_fixture_function(func, loop_scope="module")
+
                 self.session._fixturemanager._register_fixture(  # noqa: SLF001
                     name=name,
                     scope="module" if scope == FixtureType.SUITE else "function",
-                    func=partial(
-                        fixture_callable,
-                        suite=self.rest_suite,
-                        context=self.rest_context,
-                    ),
+                    func=func,
                     nodeid=self.nodeid,
                 )
 
@@ -78,9 +94,9 @@ class YamlFile(pytest.Module):
             fixtures and tests, for Jinja templates.
         """
         async with AsyncExitStack() as stack:
-            context = await self.rest_suite.setup(stack)
+            self.rest_context.update(await self.rest_suite.setup(stack))
             try:
-                yield stack, context
+                yield stack, self.rest_context
             finally:
                 await self.rest_suite.teardown(stack)
 
@@ -131,14 +147,15 @@ class YamlTest(Coroutine):
         self.lineno = lineno
         self.add_marker(pytest.mark.asyncio(loop_scope="module"), append=False)
 
+        if self.spec.skip:
+            self.add_marker(pytest.mark.skip(reason="Skipped."))
+
         self.fixturenames = [
             *self.session._fixturemanager._getautousenames(self),  # noqa: SLF001
             *(fixture if isinstance(fixture, str) else fixture.name for fixture in self.suite.fixtures),
         ]
 
     async def _run_test(self) -> None:
-        logging.warning(self.funcargs)
-
         stack, context = cast(tuple[AsyncExitStack, dict[str, Any]], self.funcargs.get("_setup_suite"))
         context["fixtures"] = self.funcargs
 

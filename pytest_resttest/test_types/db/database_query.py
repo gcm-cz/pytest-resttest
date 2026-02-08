@@ -144,15 +144,16 @@ class DatabaseQuery(BaseTest):
                         )
                     ]) from exc
 
-        outcome = await complex_compare_v2(
-            self.responses,
-            response,
-            partial_content=False,
-            context=context,
-        )
+        if "responses" in self.model_fields_set:
+            outcome = await complex_compare_v2(
+                self.responses,
+                response,
+                partial_content=self.partial,
+                context=context,
+            )
 
-        if outcome:
-            raise RestAssertionError(boxed(str(outcome), header="Query results mismatch", color="red", attrs=["bold"]))
+            if outcome:
+                raise RestAssertionError(boxed(str(outcome), header="Query results mismatch", color="red", attrs=["bold"]))
 
 
 Suite.register_test_type(DatabaseQuery)
