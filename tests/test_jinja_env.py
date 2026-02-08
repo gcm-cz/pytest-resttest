@@ -1,4 +1,4 @@
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import pytest
@@ -39,7 +39,7 @@ from pytest_resttest.lib.stored_result import ItemNotStoredError, StoredResult
                 hour=2,
                 minute=16,
                 second=33,
-                tzinfo=timezone.utc,
+                tzinfo=UTC,
             ),
         ),
         ("{{ '2000-03-08' | date }}", {}, date(year=2000, month=3, day=8)),

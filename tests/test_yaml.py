@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from pytest_resttest import Unsorted, PartialList
+from pytest_resttest import PartialList, Unsorted
 from pytest_resttest.lib.yaml import YAML
 
 

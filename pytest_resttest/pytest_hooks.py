@@ -2,31 +2,29 @@ from __future__ import annotations
 
 import logging
 import os
-from collections.abc import Generator, AsyncGenerator
+from collections.abc import AsyncGenerator, Generator
 from contextlib import AsyncExitStack
 from functools import partial
 from pathlib import PosixPath
-from typing import Any, override
+from typing import Any, cast, override
 
 import pytest
 from _pytest._code.code import ExceptionInfo, TerminalRepr, TracebackStyle
-from pytest_asyncio.plugin import Coroutine, _make_asyncio_fixture_function
+from pytest_asyncio.plugin import Coroutine, _make_asyncio_fixture_function  # noqa: PLC2701
 
 from pytest_resttest import FixtureType
 from pytest_resttest.models import Suite
 from pytest_resttest.models.exceptions import RestAssertionError, TestMalformed
-from pytest_resttest.models.fixture import ParametrizedFixture
+from pytest_resttest.models.fixture import ParametrizedFixture, SuiteLevelFixtureWithParams, TestLevelFixtureWithParams
 from pytest_resttest.test_types.base import BaseTest
 
 
 class YamlFile(pytest.Module):
     """Represents a pytest node for a YAML test suite."""
 
-    def __init__(
-        self,
-        *args: Any,
-        **kwargs: Any
-    ) -> None:
+    # pylint: disable=too-many-ancestors
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.rest_suite: Suite = Suite.load_suite_from_file(self.path)
         self.rest_context: dict[str, Any] = {}
@@ -35,7 +33,7 @@ class YamlFile(pytest.Module):
 
         _make_asyncio_fixture_function(self._setup_suite, loop_scope="module")
 
-        self.session._fixturemanager._register_fixture(
+        self.session._fixturemanager._register_fixture(  # noqa: SLF001
             name="_setup_suite",
             scope="module",
             func=self._setup_suite,
@@ -43,15 +41,15 @@ class YamlFile(pytest.Module):
             autouse=True,
         )
 
-        for name, (scope, fixture_callable, params_type) in Suite.__fixture_types__.items():
+        for name, (scope, fixture_callable, _) in Suite.__fixture_types__.items():
             # Try to find fixture in the suite's requested fixtures
             for fixture in self.rest_suite.fixtures:
                 if isinstance(fixture, ParametrizedFixture) and fixture.name == name:
-                    self.session._fixturemanager._register_fixture(
+                    self.session._fixturemanager._register_fixture(  # noqa: SLF001
                         name=name,
                         scope="module" if scope == FixtureType.SUITE else "function",
                         func=partial(
-                            fixture_callable,
+                            cast(TestLevelFixtureWithParams[Any] | SuiteLevelFixtureWithParams[Any], fixture_callable),
                             suite=self.rest_suite,
                             context=self.rest_context,
                             params=fixture.params,
@@ -60,7 +58,7 @@ class YamlFile(pytest.Module):
                     )
                     break
             else:
-                self.session._fixturemanager._register_fixture(
+                self.session._fixturemanager._register_fixture(  # noqa: SLF001
                     name=name,
                     scope="module" if scope == FixtureType.SUITE else "function",
                     func=partial(
@@ -72,7 +70,13 @@ class YamlFile(pytest.Module):
                 )
 
     async def _setup_suite(self) -> AsyncGenerator[tuple[AsyncExitStack, dict[str, Any]]]:
-        """Fixture used to do async setup and teardown of the suite."""
+        """
+        Fixture used to do async setup and teardown of the suite.
+
+        Yields:
+            A tuple containing the AsyncExitStack for managing async context and a dictionary for storing context data across
+            fixtures and tests, for Jinja templates.
+        """
         async with AsyncExitStack() as stack:
             context = await self.rest_suite.setup(stack)
             try:
@@ -120,13 +124,7 @@ class YamlTest(Coroutine):
         lineno: int | None = None,
         **kwargs: Any,
     ) -> None:
-        super().__init__(
-            name, parent,
-            *args,
-            callobj=self._run_test,
-            originalname=name,
-            **kwargs
-        )
+        super().__init__(name, parent, *args, callobj=self._run_test, originalname=name, **kwargs)  # type: ignore[misc]
 
         self.suite = suite
         self.spec = spec
@@ -134,21 +132,17 @@ class YamlTest(Coroutine):
         self.add_marker(pytest.mark.asyncio(loop_scope="module"), append=False)
 
         self.fixturenames = [
-            *self.session._fixturemanager._getautousenames(self),
-            *(fixture if isinstance(fixture, str) else fixture.name for fixture in self.suite.fixtures)
+            *self.session._fixturemanager._getautousenames(self),  # noqa: SLF001
+            *(fixture if isinstance(fixture, str) else fixture.name for fixture in self.suite.fixtures),
         ]
 
     async def _run_test(self) -> None:
         logging.warning(self.funcargs)
 
-        stack, context = self.funcargs.get("_setup_suite")
+        stack, context = cast(tuple[AsyncExitStack, dict[str, Any]], self.funcargs.get("_setup_suite"))
         context["fixtures"] = self.funcargs
 
-        await self.suite.run_test(
-            self.spec,
-            stack,
-            context
-        )
+        await self.suite.run_test(self.spec, stack, context)
 
     @override
     def repr_failure(

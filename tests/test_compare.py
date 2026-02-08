@@ -1,8 +1,6 @@
 import pytest
 
-from pytest_resttest.compare.complex_compare import CompareResultSimple
-from pytest_resttest.compare.complex_compare import complex_compare
-from pytest_resttest.compare.complex_compare import complex_compare_v2
+from pytest_resttest.compare.complex_compare import CompareResultSimple, complex_compare, complex_compare_v2
 from pytest_resttest.compare.partial import PartialList, Unsorted
 
 

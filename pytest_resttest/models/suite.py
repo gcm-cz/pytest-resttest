@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import os
 import re
-from collections import defaultdict
 from contextlib import AsyncExitStack
 from pathlib import Path
 from types import TracebackType
@@ -113,6 +112,7 @@ class PartialSuite(BaseModel):
     """Represents a collection of tests that can be executed together. This class does not check it's consistency, as it can be
     merged to another suite, which eventually forms a complete test suite.
     """
+
     name: str
     fixtures: list[str | ParametrizedFixture] = Field(default=[])
     defaults: SuiteDefaults = SuiteDefaults()
@@ -135,13 +135,11 @@ class PartialSuite(BaseModel):
 
     @overload
     @staticmethod
-    def load_suite_from_file(filename: Path, suite_class: None = None) -> Suite:
-        ...
+    def load_suite_from_file(filename: Path, suite_class: None = None) -> Suite: ...
 
     @overload
     @staticmethod
-    def load_suite_from_file(filename: Path, suite_class: type[SuiteT]) -> SuiteT:
-        ...
+    def load_suite_from_file(filename: Path, suite_class: type[SuiteT]) -> SuiteT: ...
 
     @staticmethod
     def load_suite_from_file(filename: Path, suite_class: type[SuiteT] | type[Suite] | None = None) -> SuiteT | Suite:
@@ -211,20 +209,6 @@ class Suite(PartialSuite):
     __test_types__: ClassVar[set[type[BaseTest]]] = set()
     __fixture_types__: ClassVar[dict[str, tuple[FixtureType, Fixture[Any], type[BaseModel] | None]]] = {}
 
-    _local_fixtures: dict[str, list[tuple[FixtureType, Fixture[Any], type[BaseModel] | None]]] = {}
-
-    @property
-    def _all_fixtures(self) -> dict[str, list[tuple[FixtureType, Fixture[Any], type[BaseModel] | None]]]:
-        """Get all registered fixtures, including those from parent classes."""
-        out = defaultdict(list, {
-            key: [val] for key, val in self.__class__.__fixture_types__.items()
-        })
-
-        for key, val in self._local_fixtures.items():
-            out[key].extend(val)
-
-        return out
-
     @model_validator(mode="after")
     def ensure_target_is_specified(self) -> Self:
         """
@@ -257,8 +241,7 @@ class Suite(PartialSuite):
         fixture_name: str,
         fixture_type: Literal[FixtureType.SUITE],
         fixture: SuiteLevelFixture,
-    ) -> None:
-        ...
+    ) -> None: ...
 
     @overload
     @classmethod
@@ -268,8 +251,7 @@ class Suite(PartialSuite):
         fixture_type: Literal[FixtureType.SUITE],
         fixture: SuiteLevelFixtureWithParams[FixtureParamsT_contra],
         params_model: type[FixtureParamsT_contra],
-    ) -> None:
-        ...
+    ) -> None: ...
 
     @overload
     @classmethod
@@ -278,8 +260,7 @@ class Suite(PartialSuite):
         fixture_name: str,
         fixture_type: Literal[FixtureType.TEST],
         fixture: TestLevelFixture,
-    ) -> None:
-        ...
+    ) -> None: ...
 
     @overload
     @classmethod
@@ -289,8 +270,7 @@ class Suite(PartialSuite):
         fixture_type: Literal[FixtureType.TEST],
         fixture: TestLevelFixtureWithParams[FixtureParamsT_contra],
         params_model: type[FixtureParamsT_contra],
-    ) -> None:
-        ...
+    ) -> None: ...
 
     @classmethod
     def register_fixture(
@@ -303,7 +283,7 @@ class Suite(PartialSuite):
         """Register a new fixture to be used in the suite."""
         cls.__fixture_types__[fixture_name] = (fixture_type, fixture, params_model)  # type: ignore[assignment]
 
-    async def setup(self, stack: AsyncExitStack) -> dict[str, Any]:
+    async def setup(self, stack: AsyncExitStack) -> dict[str, Any]:  # noqa: ARG002
         """Test suite setup."""
         return {
             "suite": self,
@@ -311,7 +291,7 @@ class Suite(PartialSuite):
             "storedResult": StoredResult(),
         }
 
-    async def teardown(  # noqa: PLR6301
+    async def teardown(
         self,
         stack: AsyncExitStack,
         exc_type: type[BaseException] | None = None,
@@ -333,25 +313,7 @@ class Suite(PartialSuite):
             # "fixtures": test_level_fixture_data,
         }
 
-        async with AsyncExitStack() as test_stack:
-            # Run all test-level fixtures
-            """
-            all_fixtures = self._all_fixtures
-
-            for fixture in cast("list[ParametrizedFixture]", self.fixtures):
-                for fixture_callable, _, _ in all_fixtures[fixture.name]:
-                    if isinstance(fixture_callable, TestLevelFixture):
-                        test_level_fixture_data[fixture.name] = await stack.enter_async_context(
-                            asynccontextmanager(fixture_callable)(self, test, test_stack, test_context)
-                        )
-                    elif isinstance(fixture_callable, TestLevelFixtureWithParams):
-                        fixture_params = fixture.params or BaseModel()
-                        test_level_fixture_data[fixture.name] = await stack.enter_async_context(
-                            asynccontextmanager(fixture_callable)(self, test, test_stack, test_context, fixture_params)
-                        )
-            """
-
-            await test(self, stack, test_context)
+        await test(self, stack, test_context)
 
     async def __call__(self, reporter: ReporterInterface) -> None:
         """Run all tests in the suite and report their results using the provided reporter. This is called only if the suite

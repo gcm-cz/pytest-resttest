@@ -63,6 +63,7 @@ class TestLevelFixture(Protocol):
         test: BaseTest,
         exit_stack: AsyncExitStack,
         context: dict[str, Any],
+        params: FixtureParamsT_contra,
     ) -> AsyncGenerator[Any, Any]:
         """Fixture code to be executed"""
 

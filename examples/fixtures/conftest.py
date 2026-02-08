@@ -1,5 +1,5 @@
 import logging
-from collections.abc import Generator, AsyncGenerator
+from collections.abc import AsyncGenerator, Generator
 
 import pytest
 import pytest_asyncio
