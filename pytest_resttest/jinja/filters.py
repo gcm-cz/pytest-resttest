@@ -1,7 +1,7 @@
 import re
 from collections.abc import Iterable
 from datetime import date, datetime, time, timedelta
-from typing import Any, overload
+from typing import Any, Literal, overload
 from urllib.parse import SplitResult, parse_qs, parse_qsl, urlencode, urlsplit
 
 import isodate
@@ -246,10 +246,18 @@ def filter_qs(value: dict[str, Any]) -> str: ...
 
 
 @overload
-def filter_qs(value: str | SplitResult) -> dict[str, Any]: ...
+def filter_qs(value: str | SplitResult, *, list: Literal[True]) -> dict[str, list[Any]]: ...
 
 
-def filter_qs(value: dict[str, Any] | SplitResult | str) -> str | dict[str, Any]:
+@overload
+def filter_qs(value: str | SplitResult, *, list: bool = True) -> dict[str, Any]: ...
+
+
+def filter_qs(
+    value: dict[str, Any] | SplitResult | str,
+    *,
+    list: bool = True,  # noqa: A002
+) -> str | dict[str, Any]:
     """
     Jinja2 filter to convert a dictionary to a query string and vice-versa.
 
@@ -259,6 +267,8 @@ def filter_qs(value: dict[str, Any] | SplitResult | str) -> str | dict[str, Any]
             If the value is a string, it will be parsed as a query string.
             If the value is a SplitResult returned by `url` filter, its `query` attribute will be used for parsing (as string),
                 so the result is a parsed query string.
+        list: If True, the filter will accept multiple values for the same key and return them as lists. If False, only the
+            first value for each key will be returned.
 
     Returns:
         A query string or a dictionary of query parameters, depending on input.
@@ -274,7 +284,12 @@ def filter_qs(value: dict[str, Any] | SplitResult | str) -> str | dict[str, Any]
 
     if isinstance(value, str):
         # If the value is a string, we assume it's already a query string.
-        return parse_qs(value, strict_parsing=True, errors="strict")
+        parsed = parse_qs(value, strict_parsing=True, errors="strict")
+        if not list:
+            # If multiple values are not accepted, we take the first value for each key.
+            return {k: v[0] for k, v in parsed.items()}
+
+        return parsed
 
     raise ValueError(f"Value {value} cannot be converted to query string.")
 
