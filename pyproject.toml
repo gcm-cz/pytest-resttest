@@ -73,6 +73,7 @@ disable = [
     "raise-missing-from", # Handled by ruff
     "no-self-use", # Handled by ruff
     "unnecessary-dunder-call", # Handled by ruff
+    "redefined-builtin", # Handled by ruff
 ]
 enable = [
     "useless-suppression"

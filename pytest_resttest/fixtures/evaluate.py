@@ -5,12 +5,11 @@ from typing import Any
 from pydantic import Field
 
 from pytest_resttest.jinja import evaluate_jinja
-from pytest_resttest.models.base import BaseModel
-from pytest_resttest.models.fixture import FixtureType
+from pytest_resttest.models.fixture import FixtureParams, FixtureType
 from pytest_resttest.models.suite import Suite
 
 
-class Evaluate(BaseModel):
+class Evaluate(FixtureParams):
     """Evaluate fixture, same as Evaluate test but without result comparison."""
 
     template: str = Field(description="Template to be evaluated.")

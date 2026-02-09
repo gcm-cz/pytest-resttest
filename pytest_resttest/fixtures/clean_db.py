@@ -1,15 +1,15 @@
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Set
 from contextlib import AsyncExitStack
 from enum import StrEnum
 from typing import Any
 
 from pydantic import Field
 
-from pytest_resttest.models.base import BaseModel
-from pytest_resttest.models.fixture import FixtureType
+from pytest_resttest.models.fixture import FixtureParams, FixtureType
 from pytest_resttest.models.jinja import Jinja
 from pytest_resttest.models.suite import Suite
 from pytest_resttest.test_types.db import DatabaseQuery, DatabaseTarget, Query
+from pytest_resttest.test_types.db.models.target import FixtureDatabaseTarget
 
 
 class CleanupMode(StrEnum):
@@ -20,12 +20,31 @@ class CleanupMode(StrEnum):
     BOTH = "both"  # Run before and after the test suite
 
 
-class CleanQueries(BaseModel):
+class CleanQueries(FixtureParams):
     """Model for defining cleanup queries to run before or after a test suite."""
 
     target: DatabaseTarget
     queries: list[Jinja[str] | Query] = Field(default=[])
     mode: CleanupMode = CleanupMode.BEFORE
+
+    def required_fixtures(self, suite: Suite) -> Set[str]:
+        """
+        Returns required fixtures for this fixture.
+        If the target is a fixture database target, add that fixture to the required fixtures.
+
+        Args:
+            suite: The test suite.
+
+        Returns:
+            A set of required fixture names.
+        """
+
+        fixtures = set(super().required_fixtures(suite))
+
+        if isinstance(self.target, FixtureDatabaseTarget):
+            fixtures.add(self.target.fixture)
+
+        return fixtures
 
 
 async def clean_db(

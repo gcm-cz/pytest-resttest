@@ -3,6 +3,7 @@ from contextlib import AsyncExitStack
 from typing import Any
 
 from asyncdb.aiomysql import TransactionFactory
+from asyncdb.factory import TransactionFactory as GenericTransactionFactory
 
 from pytest_resttest.jinja.evaluate import evaluate_jinja
 from pytest_resttest.models.exceptions import TestConfigError, TestMalformed
@@ -75,8 +76,8 @@ class TransactionFactoryPool:
         elif isinstance(config, FixtureDatabaseTarget):
             key = config.fixture
             if key not in self._pool_cache:
-                db = context.get("fixtures", {}).get(key)
-                if not db or not isinstance(db, (TransactionFactory, DbApi2Protocol)):
+                db = context.get("fixtures", {})[key]
+                if not db or not isinstance(db, (GenericTransactionFactory, DbApi2Protocol)):
                     raise TestMalformed([
                         TestConfigError(
                             loc=["target", "fixture"],
@@ -94,7 +95,7 @@ class TransactionFactoryPool:
                 imported_module = importlib.import_module(module)
                 instance = getattr(imported_module, symbol)
 
-                if isinstance(instance, TransactionFactory):
+                if isinstance(instance, GenericTransactionFactory):
                     exit_stack.push_async_callback(instance.pool.close)
 
                 else:

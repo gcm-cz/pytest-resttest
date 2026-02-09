@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import os
-from collections.abc import AsyncGenerator, Generator
+from collections.abc import AsyncGenerator, Callable, Generator
 from contextlib import AsyncExitStack
 from functools import partial
+from inspect import Parameter, Signature
 from pathlib import PosixPath
 from typing import Any, cast, override
 
@@ -14,7 +15,7 @@ from pytest_asyncio.plugin import Coroutine, _make_asyncio_fixture_function  # n
 from pytest_resttest import FixtureType
 from pytest_resttest.models import Suite
 from pytest_resttest.models.exceptions import RestAssertionError, TestMalformed
-from pytest_resttest.models.fixture import ParametrizedFixture, SuiteLevelFixtureWithParams, TestLevelFixtureWithParams
+from pytest_resttest.models.fixture import ParametrizedFixture
 from pytest_resttest.test_types.base import BaseTest
 
 
@@ -48,27 +49,54 @@ class YamlFile(pytest.Module):
         )
 
         for name, (scope, fixture_callable, params_type) in Suite.__fixture_types__.items():
-            # Try to find fixture in the suite's requested fixtures
-            for idx, fixture in enumerate(self.rest_suite.fixtures):
-                if isinstance(fixture, ParametrizedFixture) and fixture.name == name:
-                    fixture.name = f"_suite_fixture_{name}_{idx}"
-                    func = partial(
-                        cast(TestLevelFixtureWithParams[Any] | SuiteLevelFixtureWithParams[Any], fixture_callable),
-                        suite=self.rest_suite,
-                        context=self.rest_context,
-                        params=fixture.params,
-                    )
-                    func.__name__ = fixture.name  # type: ignore[attr-defined]
-                    _make_asyncio_fixture_function(func, loop_scope="module")
+            if params_type is not None:
+                # Try to find fixture in the suite's requested fixtures, and if found, prepare that fixture to be
+                # evaluated.
+                for idx, fixture in enumerate(self.rest_suite.fixtures):
+                    if isinstance(fixture, ParametrizedFixture) and fixture.name == name:
+                        fixture.name = f"_suite_fixture_{name}_{idx}"
 
-                    self.session._fixturemanager._register_fixture(  # noqa: SLF001
-                        name=fixture.name,
-                        scope="module" if scope == FixtureType.SUITE else "function",
-                        func=func,
-                        nodeid=self.nodeid,
-                    )
+                        def _fixture_wrapper(
+                            suite: Suite,
+                            fixture: ParametrizedFixture,
+                            fixture_callable: Callable[..., Any],
+                            context: dict[str, Any],
+                        ) -> Callable[..., Any]:
+                            async def _wrapper(**fixture_data: Any) -> AsyncGenerator[Any]:
+                                fixtures = {**context.get("fixtures", {}), **fixture_data}
 
-            # Register the fixture to be used.
+                                out = fixture_callable(
+                                    suite=suite,
+                                    context={
+                                        **{key: val for key, val in context.items() if key != "fixtures"},
+                                        "fixtures": fixtures,
+                                    },
+                                    params=fixture.params,
+                                    exit_stack=suite.stack,
+                                )
+
+                                async for item in out:
+                                    yield item
+
+                            _wrapper.__signature__ = Signature([  # type: ignore[attr-defined]
+                                Parameter(name=fixture_name, kind=Parameter.POSITIONAL_OR_KEYWORD)
+                                for fixture_name in fixture.params.required_fixtures(suite=self.rest_suite)
+                            ])
+                            _wrapper.__name__ = fixture.name
+
+                            return _wrapper
+
+                        wrapper = _fixture_wrapper(self.rest_suite, fixture, fixture_callable, self.rest_context)
+                        _make_asyncio_fixture_function(wrapper, loop_scope="module")
+
+                        self.session._fixturemanager._register_fixture(  # noqa: SLF001
+                            name=fixture.name,
+                            scope="module" if scope == FixtureType.SUITE else "function",
+                            func=wrapper,
+                            nodeid=self.nodeid,
+                        )
+
+            # Register parameter-less fixture to be used when requested.
             if params_type is None:
                 func = partial(
                     fixture_callable,
@@ -152,6 +180,12 @@ class YamlTest(Coroutine):
 
         self.fixturenames = [
             *self.session._fixturemanager._getautousenames(self),  # noqa: SLF001
+            *(
+                subfixture
+                for fixture in self.suite.fixtures
+                if isinstance(fixture, ParametrizedFixture)
+                for subfixture in fixture.params.required_fixtures(suite)
+            ),
             *(fixture if isinstance(fixture, str) else fixture.name for fixture in self.suite.fixtures),
             *(fixture for fixture in self.spec.required_fixtures(suite)),
         ]

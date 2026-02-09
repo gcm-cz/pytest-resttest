@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Set
 from contextlib import AsyncExitStack
 from enum import Enum, auto
 from typing import (
@@ -28,7 +28,21 @@ class FixtureType(Enum):
     TEST = auto()
 
 
-FixtureParamsT_contra = TypeVar("FixtureParamsT_contra", bound=PydanticBaseModel, contravariant=True)
+class FixtureParams(PydanticBaseModel):
+    """
+    Base class for fixture parameters.
+    """
+
+    def required_fixtures(self, suite: Suite) -> Set[str]:  # noqa: PLR6301, ARG002
+        """
+        Returns a set of fixture names that are required by this test.
+        This can be overridden by subclasses to specify which fixtures they require.
+        """
+
+        return set()
+
+
+FixtureParamsT_contra = TypeVar("FixtureParamsT_contra", bound=FixtureParams, contravariant=True)
 
 
 @runtime_checkable
@@ -99,4 +113,4 @@ class ParametrizedFixture(BaseModel):
     """Model for specifying a fixture in YAML test suite."""
 
     name: str
-    params: SerializeAsAny[BaseModel] | None = None
+    params: SerializeAsAny[FixtureParams] | None = None

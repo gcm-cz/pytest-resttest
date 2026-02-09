@@ -1,0 +1,22 @@
+name: Example showing usage of CleanDB fixture
+
+fixtures:
+  - name: CleanDB
+    params:
+      target:
+        fixture: sqlite
+      queries:
+        - query: "CREATE TABLE IF NOT EXISTS `test` (`id` INTEGER PRIMARY KEY, `name` TEXT)"
+        - query: "DELETE FROM `test`"
+        - query: "INSERT INTO `test` (`id`, `name`) VALUES (1, 'Test 1')"
+
+
+tests:
+  - name: Verify the database has been cleaned and new data inserted
+    target:
+      fixture: sqlite
+    queries:
+      - query: "SELECT * FROM `test`"
+    responses:
+      - - id: 1
+          name: "Test 1"
