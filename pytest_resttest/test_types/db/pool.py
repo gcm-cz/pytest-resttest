@@ -4,7 +4,6 @@ from typing import Any
 
 from asyncdb.aiomysql import TransactionFactory
 from asyncdb.factory import TransactionFactory as GenericTransactionFactory
-
 from pytest_resttest.jinja.evaluate import evaluate_jinja
 from pytest_resttest.models.exceptions import TestConfigError, TestMalformed
 from pytest_resttest.test_types.db.models.mysql import MySQLConfig
@@ -27,7 +26,7 @@ class TransactionFactoryPool:
 
     @staticmethod
     def _make_compat(instance: Any, exit_stack: AsyncExitStack) -> TransactionFactoryProtocol:
-        if isinstance(instance, TransactionFactory):
+        if isinstance(instance, GenericTransactionFactory):
             exit_stack.push_async_callback(instance.pool.close)
             return CompatFactory(instance)
 
