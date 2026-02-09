@@ -2,7 +2,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from asyncdb import BoolResult, Result, Transaction, TransactionContext
-from asyncdb.aiomysql import TransactionFactory
+from asyncdb.factory import TransactionFactory
 
 from pytest_resttest.test_types.db.types.protocol import TransactionContextProtocol
 
@@ -99,7 +99,7 @@ class CompatFactory:
     A simple compatibility layer to adapt asyncdb TransactionFactory to a DB-API 2.0-compatible interface,
     """
 
-    def __init__(self, factory: TransactionFactory) -> None:
+    def __init__(self, factory: TransactionFactory[Any, Any, Any]) -> None:
         self._factory = factory
 
     def transaction(self) -> TransactionContextProtocol:

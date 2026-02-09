@@ -18,8 +18,8 @@ class BaseTest(BaseModel):
     """Base class for all test types in pytest-resttest."""
 
     name: str
-    desc: str | None = Field(None, alias="description")
-    skip: bool = False
+    desc: str | None = Field(default=None, alias="description")
+    skip: bool | str = Field(default=False)
 
     def required_fixtures(self, suite: Suite) -> Set[str]:  # noqa: PLR6301, ARG002
         """

@@ -164,7 +164,14 @@ class PartialSuite(BaseModel):
             os.chdir(filename.parent)
             try:
                 with filename.open(encoding="utf-8") as f:
-                    data = YAML().load(f)
+                    data: Any = YAML().load(f)
+
+                    if data is None or (isinstance(data, dict) and not data):
+                        data = {"skip": True}
+
+                    if isinstance(data, dict) and "name" not in data:
+                        data["name"] = filename.name
+
                     return suite_class.model_validate(data)
             finally:
                 os.chdir(current_cwd)
@@ -210,6 +217,8 @@ class Suite(PartialSuite):
     __fixture_types__: ClassVar[dict[str, tuple[FixtureType, Fixture[Any], type[BaseModel] | None]]] = {}
 
     _stack: AsyncExitStack | None = None
+
+    skip: bool | str = Field(default=False)
 
     @property
     def stack(self) -> AsyncExitStack:

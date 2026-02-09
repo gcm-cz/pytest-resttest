@@ -29,6 +29,9 @@ class YamlFile(pytest.Module):
         self.rest_suite: Suite = Suite.load_suite_from_file(self.path)
         self.rest_context: dict[str, Any] = {}
 
+        if self.rest_suite.skip:
+            self.add_marker(pytest.mark.skip(reason="Suite skipped." if self.rest_suite.skip is True else self.rest_suite.skip))
+
         self.add_marker(pytest.mark.asyncio(loop_scope="module"), append=False)
 
         _make_asyncio_fixture_function(self._setup_suite, loop_scope="module")
@@ -176,7 +179,7 @@ class YamlTest(Coroutine):
         self.add_marker(pytest.mark.asyncio(loop_scope="module"), append=False)
 
         if self.spec.skip:
-            self.add_marker(pytest.mark.skip(reason="Skipped."))
+            self.add_marker(pytest.mark.skip(reason="Skipped." if self.spec.skip is True else self.spec.skip))
 
         self.fixturenames = [
             *self.session._fixturemanager._getautousenames(self),  # noqa: SLF001
