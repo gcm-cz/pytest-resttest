@@ -125,7 +125,7 @@ class PartialSuite(BaseModel):
         """Returns a safe name for the test, suitable for use in URLs or filenames.
         Replaces spaces with underscores and removes any non-alphanumeric characters.
         """
-        return re.sub(r"[^\w]", "_", self.name)
+        return re.sub(r"[^\w.]", "_", self.name)
 
     @classmethod
     def _process_include(cls, include: SuiteReference) -> PartialSuite:
@@ -135,11 +135,13 @@ class PartialSuite(BaseModel):
 
     @overload
     @staticmethod
-    def load_suite_from_file(filename: Path, suite_class: None = None) -> Suite: ...
+    def load_suite_from_file(filename: Path, suite_class: None = None) -> Suite:
+        ...
 
     @overload
     @staticmethod
-    def load_suite_from_file(filename: Path, suite_class: type[SuiteT]) -> SuiteT: ...
+    def load_suite_from_file(filename: Path, suite_class: type[SuiteT]) -> SuiteT:
+        ...
 
     @staticmethod
     def load_suite_from_file(filename: Path, suite_class: type[SuiteT] | type[Suite] | None = None) -> SuiteT | Suite:
@@ -266,7 +268,8 @@ class Suite(PartialSuite):
         fixture_name: str,
         fixture_type: Literal[FixtureType.SUITE],
         fixture: SuiteLevelFixture,
-    ) -> None: ...
+    ) -> None:
+        ...
 
     @overload
     @classmethod
@@ -276,7 +279,8 @@ class Suite(PartialSuite):
         fixture_type: Literal[FixtureType.SUITE],
         fixture: SuiteLevelFixtureWithParams[FixtureParamsT_contra],
         params_model: type[FixtureParamsT_contra],
-    ) -> None: ...
+    ) -> None:
+        ...
 
     @overload
     @classmethod
@@ -285,7 +289,8 @@ class Suite(PartialSuite):
         fixture_name: str,
         fixture_type: Literal[FixtureType.TEST],
         fixture: TestLevelFixture,
-    ) -> None: ...
+    ) -> None:
+        ...
 
     @overload
     @classmethod
@@ -295,7 +300,8 @@ class Suite(PartialSuite):
         fixture_type: Literal[FixtureType.TEST],
         fixture: TestLevelFixtureWithParams[FixtureParamsT_contra],
         params_model: type[FixtureParamsT_contra],
-    ) -> None: ...
+    ) -> None:
+        ...
 
     @classmethod
     def register_fixture(

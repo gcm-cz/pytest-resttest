@@ -44,7 +44,7 @@ class HttpTestJsonBody(HttpTestBase):
 
         try:
             params.setdefault("headers", []).append(("Content-Type", "application/json"))
-            params["data"] = orjson.dumps(
+            params["content"] = orjson.dumps(
                 await evaluate_jinja_recursive(self.json_data, context, ["json"])
                 if isinstance(self.json_data, (str, dict, list))
                 else self.json_data

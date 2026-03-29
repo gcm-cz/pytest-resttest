@@ -11,7 +11,6 @@ from typing import Any, cast, override
 import pytest
 from _pytest._code.code import ExceptionInfo, TerminalRepr, TracebackStyle
 from pytest_asyncio.plugin import Coroutine, _make_asyncio_fixture_function  # noqa: PLC2701
-
 from pytest_resttest import FixtureType
 from pytest_resttest.models import Suite
 from pytest_resttest.models.exceptions import RestAssertionError, TestMalformed
@@ -155,7 +154,7 @@ class YamlFile(pytest.Module):
             A tuple containing the file path, line number (0), and suite name.
 
         """
-        return self.path, 0, self.rest_suite.safe_name
+        return self.path, 0, self.rest_suite.name
 
 
 class YamlTest(Coroutine):
