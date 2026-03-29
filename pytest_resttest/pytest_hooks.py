@@ -11,6 +11,7 @@ from typing import Any, cast, override
 import pytest
 from _pytest._code.code import ExceptionInfo, TerminalRepr, TracebackStyle
 from pytest_asyncio.plugin import Coroutine, _make_asyncio_fixture_function  # noqa: PLC2701
+
 from pytest_resttest import FixtureType
 from pytest_resttest.models import Suite
 from pytest_resttest.models.exceptions import RestAssertionError, TestMalformed

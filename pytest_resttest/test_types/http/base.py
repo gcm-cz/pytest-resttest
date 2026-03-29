@@ -7,6 +7,8 @@ from urllib.parse import parse_qs, urlparse, urlunparse
 import orjson
 from asgi_lifespan import LifespanManager
 from httpx import ASGITransport, AsyncBaseTransport, AsyncClient, AsyncHTTPTransport, Response
+from termcolor import colored
+
 from pytest_resttest.compare.complex_compare import complex_compare_v2
 from pytest_resttest.compare.partial import PartialList, Unsorted
 from pytest_resttest.compare.repr import boxed
@@ -16,7 +18,6 @@ from pytest_resttest.models.exceptions import JinjaEvaluateError, RestAssertionE
 from pytest_resttest.models.http_types import ASGITarget, Cookies, FixtureTarget, Headers, HttpTarget, Loc, Query, ScalarType
 from pytest_resttest.models.suite import Suite
 from pytest_resttest.test_types.base import BaseTest
-from termcolor import colored
 
 
 class HttpTestBase(BaseTest):
@@ -456,6 +457,7 @@ class HttpTestBase(BaseTest):
             ])
 
         if client_pool.get(cache_key) is None:
+
             def del_client_on_exit() -> None:
                 client_pool.pop(cache_key, None)
 
