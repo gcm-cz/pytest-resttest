@@ -1,0 +1,25 @@
+{
+  "consumer": {"name": "Consumer"},
+  "provider": {"name": "Provider"},
+  "interactions": [
+    {
+      "description": "get user by id",
+      "providerState": "user with id 1 exists",
+      "request": {
+        "method": "GET",
+        "path": "/users/1",
+        "headers": {"Accept": "application/json"}
+      },
+      "response": {
+        "status": 200,
+        "headers": {"Content-Type": "application/json"},
+        "body": {"id": 1, "name": "Alice"},
+        "matchingRules": {
+          "$.body.id": {"match": "type"},
+          "$.body.name": {"match": "regex", "regex": "[A-Za-z]+"}
+        }
+      }
+    }
+  ],
+  "metadata": {"pactSpecification": {"version": "2.0.0"}}
+}

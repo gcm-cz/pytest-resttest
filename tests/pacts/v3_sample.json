@@ -1,0 +1,27 @@
+{
+  "consumer": {"name": "Consumer"},
+  "provider": {"name": "Provider"},
+  "interactions": [
+    {
+      "description": "get all users",
+      "providerStates": [{"name": "users exist", "params": {"count": 2}}],
+      "request": {
+        "method": "GET",
+        "path": "/users"
+      },
+      "response": {
+        "status": 200,
+        "headers": {"Content-Type": "application/json"},
+        "body": [{"id": 1, "name": "Alice"}],
+        "matchingRules": {
+          "body": {
+            "$": {"matchers": [{"match": "min", "min": 1}]},
+            "$[*].id": {"matchers": [{"match": "integer"}]},
+            "$[*].name": {"matchers": [{"match": "type"}]}
+          }
+        }
+      }
+    }
+  ],
+  "metadata": {"pactSpecification": {"version": "3.0.0"}}
+}
