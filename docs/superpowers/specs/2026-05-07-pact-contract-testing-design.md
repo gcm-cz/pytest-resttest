@@ -32,6 +32,7 @@ tests:
       cookies: {}                               # optional override
       query: {}                                 # optional override
       partial: true                             # optional, default true — body match mode
+      state_setup_url: "{{ storedResult.base_url }}/_pact/setup"  # optional; see Provider States
 ```
 
 Each interaction yields a pytest test named: `{consumer} → {provider}: {interaction description}`.
@@ -116,7 +117,8 @@ PactContract
 
 PactInteraction
   ├── description: str
-  ├── providerState / providerStates: str | list  (ignored at this stage)
+  ├── providerState: str | None                    (v2)
+  ├── providerStates: list[{name, params}] | None  (v3)
   ├── request: PactRequest
   └── response: PactResponse
 
@@ -245,13 +247,39 @@ Interaction: get existing user
 
 ## Provider States
 
-Pact interactions may declare `providerState` or `providerStates`. In this implementation, provider states are **logged** (as a test note) but not acted upon. The caller is responsible for ensuring the provider is in the correct state (e.g. via preceding tests in the suite or fixtures). This is intentional: pytest-resttest's fixture and test ordering already provides this capability.
+Pact interactions may declare `providerState` (v2, string) or `providerStates` (v3, list of `{name, params}`).
+
+### Without `state_setup_url`
+
+Provider states are logged as a test note but not acted upon. The caller sets up state via preceding tests or fixtures.
+
+### With `state_setup_url`
+
+When `state_setup_url` is set (a Jinja template evaluated at runtime), `PactInteractionTest.__call__()` POSTs to that URL **before** making the interaction request:
+
+```
+POST <state_setup_url>
+Content-Type: application/json
+
+{"state": "user with id 123 exists", "params": {"id": 123, "name": "Alice"}}
+```
+
+- For v2 interactions (`providerState: str`): `{"state": "<string>", "params": {}}`
+- For v3 interactions (`providerStates: list`): one POST per state entry, in order
+- If the POST returns a non-2xx status, the interaction test fails immediately with a `ProviderStateSetupError` before the actual request is made
+- The setup URL uses the same HTTP client as the interaction itself (same target, same auth headers from overrides), so `Authorization` headers are sent to the setup endpoint too
+- If the interaction has no provider states, no setup POST is made
+
+### Teardown
+
+After each interaction (pass or fail), a teardown POST is sent to `state_setup_url` with `{"action": "teardown", "state": "<state>", "params": {...}}` if the provider supports it. This follows the standard pact provider state teardown convention. If teardown returns non-2xx, a warning is logged but the test result is not affected.
 
 ---
 
 ## Limitations
 
-- Provider state automation is not implemented. Use existing fixtures/tests to set up provider state.
+- Provider state teardown: non-2xx teardown response is a warning only, does not fail the test.
+- Pact v4 (`application/vnd.pact.v4+json`) interactions (async messages, sync messages) are not supported — only `Synchronous/HTTP` interaction type. Non-HTTP interactions are skipped during `expand()` (no test item is created) and a warning is emitted to stderr.
 - Pact v4 (`application/vnd.pact.v4+json`) interactions (async messages, sync messages) are not supported — only `Synchronous/HTTP` interaction type. Non-HTTP interactions are skipped during `expand()` (no test item is created) and a warning is emitted to stderr.
 - The `generators` section of Pact contracts (used for consumer-side mock generation) is not relevant for provider verification and is ignored.
 
