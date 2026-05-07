@@ -16,7 +16,7 @@ def parse_path(path: str) -> list[str | int]:
     """
     tokens: list[str | int] = []
     remainder = path[1:]
-    for part in re.findall(r'\.([^\.\[]+)|\[(\d+|\*)\]', remainder):
+    for part in re.findall(r"\.([^\.\[]+)|\[(\d+|\*)\]", remainder):
         field, index = part
         if field:
             tokens.append(field)
@@ -37,7 +37,7 @@ def resolve_paths(data: Any, tokens: list[str | int]) -> list[tuple[str, Any]]:
     return _resolve(data, tokens, "$")
 
 
-def _resolve(data: Any, tokens: list[str | int], current: str) -> list[tuple[str, Any]]:
+def _resolve(data: Any, tokens: list[str | int], current: str) -> list[tuple[str, Any]]:  # noqa: PLR0911
     if not tokens:
         return [(current, data)]
 
@@ -81,7 +81,7 @@ def normalize_rules(rules: dict[str, Any]) -> dict[str, Any]:
 
     out: dict[str, dict[str, Any]] = {}
     for path, rule in rules.items():
-        match = re.match(r'^\$\.(body|header|query|path|status)(.*)', path)
+        match = re.match(r"^\$\.(body|header|query|path|status)(.*)", path)
         if not match:
             continue
         section = match.group(1)
@@ -111,9 +111,9 @@ _STATUS_CODE_RANGES: dict[str, tuple[int, int]] = {
 }
 
 _SEMVER_RE = re.compile(
-    r'^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)'
-    r'(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?'
-    r'(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$'
+    r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
+    r"(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?"
+    r"(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$"
 )
 
 
@@ -129,7 +129,7 @@ def _pact_format_to_strptime(fmt: str) -> str:
     )
 
 
-def apply_single_matcher(matcher: dict[str, Any], expected: Any, actual: Any) -> str | None:
+def apply_single_matcher(matcher: dict[str, Any], expected: Any, actual: Any) -> str | None:  # noqa: PLR0911, PLR0912, PLR0915
     """
     Apply a single Pact matcher to (expected, actual).
 
@@ -178,7 +178,7 @@ def apply_single_matcher(matcher: dict[str, Any], expected: Any, actual: Any) ->
                 return f"expected boolean, got {type(actual).__name__}"
 
         case "notEmpty":
-            if actual is None or actual == "" or actual == [] or actual == {}:
+            if actual is None or actual in ("", [], {}):
                 return f"expected non-empty value, got {actual!r}"
 
         case "present":
@@ -235,7 +235,7 @@ def _find_rule_matchers(
         rule = section_rules[path]
         return rule.get("matchers", [rule])
 
-    wildcard = re.sub(r'\[\d+\]', '[*]', path)
+    wildcard = re.sub(r"\[\d+\]", "[*]", path)
     if wildcard != path and wildcard in section_rules:
         rule = section_rules[wildcard]
         return rule.get("matchers", [rule])
@@ -243,7 +243,7 @@ def _find_rule_matchers(
     return None
 
 
-def _compare(
+def _compare(  # noqa: PLR0912, PLR0915
     expected: Any,
     actual: Any,
     section_rules: dict[str, Any],
@@ -255,32 +255,35 @@ def _compare(
 
     matchers = _find_rule_matchers(section_rules, path)
 
-    if matchers is not None:
+    if matchers is not None:  # noqa: PLR1702
         for matcher in matchers:
             match_type = matcher.get("match", "equality")
 
             if match_type == "eachValue":
                 sub_rules_list = matcher.get("rules", [])
+                exp_item = expected[0] if isinstance(expected, list) else expected
+                exp_val = next(iter(expected.values())) if isinstance(expected, dict) else expected
                 if isinstance(actual, list):
                     for i, item in enumerate(actual):
                         for sub in sub_rules_list:
-                            err = apply_single_matcher(sub, expected[0] if isinstance(expected, list) else expected, item)
+                            err = apply_single_matcher(sub, exp_item, item)
                             if err:
                                 errors.append(f"{path}[{i}]: {err}")
                 elif isinstance(actual, dict):
                     for key, val in actual.items():
                         for sub in sub_rules_list:
-                            err = apply_single_matcher(sub, list(expected.values())[0] if isinstance(expected, dict) else expected, val)
+                            err = apply_single_matcher(sub, exp_val, val)
                             if err:
                                 errors.append(f"{path}.{key}: {err}")
                 continue
 
             if match_type == "values":
                 sub_rules_list = matcher.get("rules", [])
+                exp_val = next(iter(expected.values())) if isinstance(expected, dict) else expected
                 if isinstance(actual, dict):
                     for key, val in actual.items():
                         for sub in sub_rules_list:
-                            err = apply_single_matcher(sub, list(expected.values())[0] if isinstance(expected, dict) else expected, val)
+                            err = apply_single_matcher(sub, exp_val, val)
                             if err:
                                 errors.append(f"{path}.{key}: {err}")
                 continue
@@ -298,10 +301,11 @@ def _compare(
             if match_type == "arrayContains":
                 variants = matcher.get("variants", [])
                 if isinstance(actual, list):
+                    exp_item = expected[0] if isinstance(expected, list) else expected
                     for variant in variants:
                         variant_rules = variant.get("rules", {})
                         found = any(
-                            not _compare(expected[0] if isinstance(expected, list) else expected, item, variant_rules, "$", partial=True)
+                            not _compare(exp_item, item, variant_rules, "$", partial=True)
                             for item in actual
                         )
                         if not found:
@@ -324,22 +328,23 @@ def _compare(
             else:
                 errors.extend(_compare(exp_val, actual[key], section_rules, f"{path}.{key}", partial=partial))
         if not partial:
-            for key in actual:
-                if key not in expected:
-                    errors.append(f"{path}.{key}: unexpected key in actual response")
+            errors.extend(
+                f"{path}.{key}: unexpected key in actual response"
+                for key in actual
+                if key not in expected
+            )
 
     elif isinstance(expected, list):
         if not isinstance(actual, list):
             errors.append(f"{path}: expected array, got {type(actual).__name__}")
             return errors
-        for i, (exp_item, act_item) in enumerate(zip(expected, actual)):
+        for i, (exp_item, act_item) in enumerate(zip(expected, actual, strict=False)):
             errors.extend(_compare(exp_item, act_item, section_rules, f"{path}[{i}]", partial=partial))
         if not partial and len(actual) != len(expected):
             errors.append(f"{path}: expected {len(expected)} items, got {len(actual)}")
 
-    else:
-        if expected != actual:
-            errors.append(f"{path}: expected {expected!r}, got {actual!r}")
+    elif expected != actual:
+        errors.append(f"{path}: expected {expected!r}, got {actual!r}")
 
     return errors
 

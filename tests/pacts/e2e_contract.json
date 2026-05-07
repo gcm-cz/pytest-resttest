@@ -1,0 +1,40 @@
+{
+  "consumer": {"name": "TestConsumer"},
+  "provider": {"name": "TestProvider"},
+  "interactions": [
+    {
+      "description": "get user",
+      "providerState": "user 1 exists",
+      "request": {
+        "method": "GET",
+        "path": "/users/1"
+      },
+      "response": {
+        "status": 200,
+        "headers": {"Content-Type": "application/json"},
+        "body": {"id": 1, "name": "Alice"},
+        "matchingRules": {
+          "$.body.id": {"match": "integer"},
+          "$.body.name": {"match": "type"}
+        }
+      }
+    },
+    {
+      "description": "create user",
+      "request": {
+        "method": "POST",
+        "path": "/users",
+        "headers": {"Content-Type": "application/json"},
+        "body": {"name": "Bob"}
+      },
+      "response": {
+        "status": 201,
+        "body": {"id": 2, "name": "Bob"},
+        "matchingRules": {
+          "$.body.id": {"match": "integer"}
+        }
+      }
+    }
+  ],
+  "metadata": {"pactSpecification": {"version": "2.0.0"}}
+}

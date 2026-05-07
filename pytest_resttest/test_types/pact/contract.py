@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import glob as _glob
 import json as _json
 import warnings
 from collections.abc import Set
@@ -28,6 +27,9 @@ if TYPE_CHECKING:
     from httpx import Response
 
 
+_HTTP_ERROR_THRESHOLD = 300
+
+
 class PactInteractionTest(HttpTestBase):
     """
     Internal test type for a single Pact interaction.
@@ -47,13 +49,16 @@ class PactInteractionTest(HttpTestBase):
         return fixtures
 
     @override
-    async def build_request_args(self, suite: Suite, exit_stack: AsyncExitStack, context: dict[str, Any]) -> dict[str, Any]:
+    async def build_request_args(self, suite: Suite, exit_stack: AsyncExitStack, context: dict[str, Any]) -> dict[str, Any]:  # noqa: PLR0912
         """
         Build request args merging: suite defaults -> interaction -> override.
 
         Headers: suite defaults < interaction.request.headers < self.headers (override).
         Query: URL query < interaction.request.query < self.query (override).
         Body: from interaction.request.body only.
+
+        Raises:
+            TestMalformed: If header processing or base arg construction fails.
         """
         errors: list[TestConfigError] = []
 
@@ -76,8 +81,7 @@ class PactInteractionTest(HttpTestBase):
             ]
             existing = params.get("params", [])
             merged_q: dict[str, str] = dict(interaction_pairs)
-            for k, v in existing:
-                merged_q[k] = v
+            merged_q.update(existing)
             new_params = list(merged_q.items())
             if new_params:
                 params["params"] = new_params
@@ -96,13 +100,9 @@ class PactInteractionTest(HttpTestBase):
                 [(["headers"], self.headers or [])], context
             )
 
-            merged_h: dict[str, str] = {}
-            for name, val in suite_hdrs:
-                merged_h[name] = val
-            for name, val in interaction_hdrs:
-                merged_h[name] = val
-            for name, val in override_hdrs:
-                merged_h[name] = val
+            merged_h: dict[str, str] = dict(suite_hdrs)
+            merged_h.update(interaction_hdrs)
+            merged_h.update(override_hdrs)
 
             if merged_h:
                 params["headers"] = list(merged_h.items())
@@ -134,7 +134,12 @@ class PactInteractionTest(HttpTestBase):
 
     @override
     async def evaluate_http_response(self, resp: Response, context: dict[str, Any]) -> None:
-        """Verify the response against the Pact interaction using Pact matching rules."""
+        """
+        Verify the response against the Pact interaction using Pact matching rules.
+
+        Raises:
+            RestAssertionError: If status, body, or header assertions fail.
+        """
         errors: list[str] = []
 
         if resp.status_code != self.interaction.response.status:
@@ -187,7 +192,12 @@ class PactInteractionTest(HttpTestBase):
         *,
         action: str = "setup",
     ) -> None:
-        """POST provider states to the state setup endpoint."""
+        """
+        POST provider states to the state setup endpoint.
+
+        Raises:
+            RestAssertionError: If setup request fails (non-2xx or network error).
+        """
         if self.state_setup is None:
             return
 
@@ -209,19 +219,19 @@ class PactInteractionTest(HttpTestBase):
                     content=orjson.dumps(payload),
                     headers={"content-type": "application/json"},
                 )
-                if action == "setup" and resp.status_code >= 300:
-                    raise RestAssertionError(
+                if action == "setup" and resp.status_code >= _HTTP_ERROR_THRESHOLD:
+                    raise RestAssertionError(  # noqa: TRY301
                         f"Provider state setup failed for state '{state.name}': "
                         f"status {resp.status_code}"
                     )
-                if action == "teardown" and resp.status_code >= 300:
+                if action == "teardown" and resp.status_code >= _HTTP_ERROR_THRESHOLD:
                     warnings.warn(
                         f"Provider state teardown returned {resp.status_code} for state '{state.name}'",
                         stacklevel=2,
                     )
             except RestAssertionError:
                 raise
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 if action == "setup":
                     raise RestAssertionError(
                         f"Provider state setup error for state '{state.name}': {exc}"
@@ -311,3 +321,6 @@ def _load_contract(path: Path) -> PactContract:
     """Load and validate a Pact contract JSON file."""
     data = _json.loads(path.read_text(encoding="utf-8"))
     return PactContract.model_validate(data)
+
+
+Suite.register_test_type(PactContractsTest)

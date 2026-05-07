@@ -9,12 +9,16 @@ from pytest_resttest.models.http_types import Cookies, Headers, HttpTarget, Quer
 
 
 class PactParty(BaseModel):
+    """Consumer or provider party in a Pact contract."""
+
     model_config = ConfigDict(extra="allow")
 
     name: str
 
 
 class PactProviderState(BaseModel):
+    """Named provider state with optional params (v3 format)."""
+
     model_config = ConfigDict(extra="allow")
 
     name: str
@@ -22,6 +26,8 @@ class PactProviderState(BaseModel):
 
 
 class PactRequest(BaseModel):
+    """HTTP request definition from a Pact interaction."""
+
     model_config = ConfigDict(extra="allow")
 
     method: str
@@ -32,6 +38,8 @@ class PactRequest(BaseModel):
 
 
 class PactResponse(BaseModel):
+    """Expected HTTP response from a Pact interaction."""
+
     model_config = ConfigDict(extra="allow")
 
     status: int
@@ -41,6 +49,8 @@ class PactResponse(BaseModel):
 
 
 class PactInteraction(BaseModel):
+    """Single interaction (request/response pair) in a Pact contract."""
+
     model_config = ConfigDict(extra="allow")
 
     description: str
@@ -50,6 +60,7 @@ class PactInteraction(BaseModel):
     response: PactResponse
 
     def get_provider_states(self) -> list[PactProviderState]:
+        """Return provider states, normalizing v2 string to v3 list format."""
         if self.providerStates:
             return self.providerStates
         if self.providerState:
@@ -58,6 +69,8 @@ class PactInteraction(BaseModel):
 
 
 class PactContract(BaseModel):
+    """Full Pact contract document with consumer, provider, and interactions."""
+
     model_config = ConfigDict(extra="allow")
 
     consumer: PactParty
@@ -67,15 +80,20 @@ class PactContract(BaseModel):
 
     @property
     def pact_version(self) -> str:
+        """Pact specification version from metadata, defaulting to 2.0.0."""
         return self.metadata.get("pactSpecification", {}).get("version", "2.0.0")
 
 
 class PactStateSetup(BaseModel):
+    """Config for the provider state setup/teardown endpoint."""
+
     target: HttpTarget | None = None
     endpoint: str
 
 
 class PactContractsParams(BaseModel):
+    """Parameters for the pact_contracts test type."""
+
     contracts: str | list[str]
     target: HttpTarget | None = None
     headers: Headers | None = None
