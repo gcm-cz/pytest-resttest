@@ -32,7 +32,9 @@ tests:
       cookies: {}                               # optional override
       query: {}                                 # optional override
       partial: true                             # optional, default true — body match mode
-      state_setup_url: "{{ storedResult.base_url }}/_pact/setup"  # optional; see Provider States
+      state_setup:                              # optional; see Provider States
+        target: http://localhost:8080           # optional HttpTarget; defaults to pact_contracts.target
+        endpoint: /_pact/setup                  # required when state_setup is present
 ```
 
 Each interaction yields a pytest test named: `{consumer} → {provider}: {interaction description}`.
@@ -52,6 +54,16 @@ pytest_resttest/test_types/pact/
 ├── models.py          # Pydantic models for Pact v2/v3 JSON format
 └── matching.py        # Pact matching rules engine
 ```
+
+### New Pydantic model: `PactStateSetup`
+
+```python
+class PactStateSetup(BaseModel):
+    target: HttpTarget | None = None  # defaults to pact_contracts.target
+    endpoint: str                     # e.g. "/_pact/setup"
+```
+
+Used in `PactContractsParams.state_setup: PactStateSetup | None`.
 
 ### Modified files
 
@@ -253,12 +265,20 @@ Pact interactions may declare `providerState` (v2, string) or `providerStates` (
 
 Provider states are logged as a test note but not acted upon. The caller sets up state via preceding tests or fixtures.
 
-### With `state_setup_url`
+### With `state_setup`
 
-When `state_setup_url` is set (a Jinja template evaluated at runtime), `PactInteractionTest.__call__()` POSTs to that URL **before** making the interaction request:
+When `state_setup` is configured, `PactInteractionTest.__call__()` POSTs to `state_setup.endpoint` on `state_setup.target` **before** making the interaction request.
 
+`state_setup.target` accepts the same specifiers as `HttpTarget`:
+- `http://host:port` — real HTTP URL
+- `{app: module:symbol}` — ASGI import
+- `{fixture: name}` — ASGI fixture
+
+When `state_setup.target` is omitted, the same target as `pact_contracts.target` is used (falling back to `suite.defaults.target`). The state setup client is retrieved from the same client pool as the interaction client.
+
+Request body:
 ```
-POST <state_setup_url>
+POST <state_setup.endpoint>
 Content-Type: application/json
 
 {"state": "user with id 123 exists", "params": {"id": 123, "name": "Alice"}}
@@ -267,12 +287,12 @@ Content-Type: application/json
 - For v2 interactions (`providerState: str`): `{"state": "<string>", "params": {}}`
 - For v3 interactions (`providerStates: list`): one POST per state entry, in order
 - If the POST returns a non-2xx status, the interaction test fails immediately with a `ProviderStateSetupError` before the actual request is made
-- The setup URL uses the same HTTP client as the interaction itself (same target, same auth headers from overrides), so `Authorization` headers are sent to the setup endpoint too
+- Override headers from `pact_contracts.headers` are **not** sent to the setup endpoint — setup uses only suite defaults, keeping auth concerns separate
 - If the interaction has no provider states, no setup POST is made
 
 ### Teardown
 
-After each interaction (pass or fail), a teardown POST is sent to `state_setup_url` with `{"action": "teardown", "state": "<state>", "params": {...}}` if the provider supports it. This follows the standard pact provider state teardown convention. If teardown returns non-2xx, a warning is logged but the test result is not affected.
+After each interaction (pass or fail), a teardown POST is sent to the same `state_setup` target+path with `{"action": "teardown", "state": "<state>", "params": {...}}`. This follows the standard Pact provider state teardown convention. Non-2xx teardown response is a warning only and does not affect the test result.
 
 ---
 
