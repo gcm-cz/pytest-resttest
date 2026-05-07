@@ -4,6 +4,7 @@ import re
 from abc import abstractmethod
 from collections.abc import Set
 from contextlib import AsyncExitStack
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from pydantic import Field
@@ -28,6 +29,15 @@ class BaseTest(BaseModel):
         """
 
         return set()
+
+    def expand(self, suite_dir: Path) -> list[BaseTest] | None:  # noqa: ARG002
+        """
+        Expand this test into multiple sub-tests at collection time.
+
+        Return a list of BaseTest instances to replace this test in the collected items.
+        Return None (default) if this test is not expandable.
+        """
+        return None
 
     @abstractmethod
     async def __call__(self, suite: Suite, exit_stack: AsyncExitStack, context: dict[str, Any]) -> None:

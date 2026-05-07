@@ -140,12 +140,22 @@ class YamlFile(pytest.Module):
 
         """
         for spec in self.rest_suite.tests:
-            yield YamlTest.from_parent(
-                self,
-                name=spec.safe_name,
-                suite=self.rest_suite,
-                spec=spec,
-            )
+            expanded = spec.expand(self.path.parent)
+            if expanded is not None:
+                for sub_spec in expanded:
+                    yield YamlTest.from_parent(
+                        self,
+                        name=sub_spec.safe_name,
+                        suite=self.rest_suite,
+                        spec=sub_spec,
+                    )
+            else:
+                yield YamlTest.from_parent(
+                    self,
+                    name=spec.safe_name,
+                    suite=self.rest_suite,
+                    spec=spec,
+                )
 
     def reportinfo(self) -> tuple[os.PathLike[str] | str, int | None, str]:
         """
