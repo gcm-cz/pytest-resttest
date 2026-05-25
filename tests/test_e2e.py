@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from fastapi import FastAPI, Query
 from starlette.requests import Request
@@ -45,6 +47,24 @@ async def get_with_headers(request: Request) -> Response:
         status_code=200,
         content=f"Headers received: {request.query_params!r}",
         headers=request.query_params,
+    )
+
+
+@app.get("/set-leakcookie")
+async def set_leakcookie() -> Response:
+    """Return a Set-Cookie header; used to test that cookies don't leak into subsequent requests."""
+    resp = Response(status_code=200, content="cookie set")
+    resp.set_cookie("leaktest", "leaked")
+    return resp
+
+
+@app.get("/received-cookie-names")
+async def received_cookie_names(request: Request) -> Response:
+    """Return JSON array of cookie names received in this request."""
+    return Response(
+        status_code=200,
+        content=json.dumps(sorted(request.cookies.keys())),
+        headers={"Content-Type": "application/json"},
     )
 
 
@@ -225,6 +245,23 @@ tests:
         {{ storedResult.the_answer }}
       result: 42
         """,
+        """
+name: set-cookie does not leak into next request
+defaults:
+  target:
+    app: tests.test_e2e:app
+tests:
+  - name: step A - server sets a cookie
+    endpoint: /set-leakcookie
+    method: GET
+    status: 200
+  - name: step B - no cookies in YAML, must receive none
+    endpoint: /received-cookie-names
+    method: GET
+    status: 200
+    partial: false
+    response: []
+""",
     ],
 )
 @pytest.mark.asyncio

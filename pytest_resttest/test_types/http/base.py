@@ -1,6 +1,7 @@
 import importlib
 from collections.abc import Collection, Mapping, Set
 from contextlib import AsyncExitStack
+from http.cookies import SimpleCookie
 from typing import Any, ClassVar, cast, override
 from urllib.parse import parse_qs, urlparse, urlunparse
 
@@ -374,7 +375,7 @@ class HttpTestBase(BaseTest):
             errors.extend(exc.errors)
 
         try:
-            params["cookies"] = await self._process_cookies(
+            cookies_list = await self._process_cookies(
                 [
                     (["defaults", "cookies"], suite.defaults.cookies or []),
                     (["cookies"], self.cookies or []),
@@ -382,8 +383,13 @@ class HttpTestBase(BaseTest):
                 context,
             )
 
-            if not params["cookies"]:
-                params.pop("cookies", None)
+            if cookies_list:
+                jar = SimpleCookie()
+                for k, v in cookies_list:
+                    jar[k] = v
+                cookie_header = "; ".join(f"{m.key}={m.coded_value}" for m in jar.values())
+                existing = params.get("headers") or []
+                params["headers"] = [*existing, ("cookie", cookie_header)]
 
         except TestMalformed as exc:
             errors.extend(exc.errors)
