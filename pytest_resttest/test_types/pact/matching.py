@@ -225,7 +225,7 @@ def apply_single_matcher(matcher: dict[str, Any], expected: Any, actual: Any) ->
         case "statusCode":
             status_class = matcher.get("status", "success")
             low, high = _STATUS_CODE_RANGES.get(status_class, (200, 299))
-            if not (low <= actual <= high):
+            if actual < low or actual > high:
                 return f"expected status in {status_class!r} range ({low}-{high}), got {actual}"
 
     return None
@@ -244,7 +244,111 @@ def _find_rule_matchers(section_rules: dict[str, Any], path: str) -> list[dict[s
     return None
 
 
-def _compare(  # noqa: PLR0912, PLR0915
+def _apply_each_value(matcher: dict[str, Any], expected: Any, actual: Any, path: str) -> list[str]:
+    """Apply eachValue matcher across list or dict elements."""
+    rules = matcher.get("rules", [])
+    errors: list[str] = []
+    if isinstance(actual, list):
+        exp = expected[0] if isinstance(expected, list) else expected
+        for i, item in enumerate(actual):
+            for sub in rules:
+                err = apply_single_matcher(sub, exp, item)
+                if err:
+                    errors.append(f"{path}[{i}]: {err}")
+    elif isinstance(actual, dict):
+        exp = next(iter(expected.values())) if isinstance(expected, dict) else expected
+        for key, val in actual.items():
+            for sub in rules:
+                err = apply_single_matcher(sub, exp, val)
+                if err:
+                    errors.append(f"{path}.{key}: {err}")
+    return errors
+
+
+def _apply_values(matcher: dict[str, Any], expected: Any, actual: Any, path: str) -> list[str]:
+    """Apply values matcher across dict values."""
+    rules = matcher.get("rules", [])
+    exp = next(iter(expected.values())) if isinstance(expected, dict) else expected
+    errors: list[str] = []
+    if isinstance(actual, dict):
+        for key, val in actual.items():
+            for sub in rules:
+                err = apply_single_matcher(sub, exp, val)
+                if err:
+                    errors.append(f"{path}.{key}: {err}")
+    return errors
+
+
+def _apply_each_key(matcher: dict[str, Any], actual: Any, path: str) -> list[str]:
+    """Apply eachKey matcher across dict keys."""
+    rules = matcher.get("rules", [])
+    errors: list[str] = []
+    if isinstance(actual, dict):
+        for key in actual:
+            for sub in rules:
+                err = apply_single_matcher(sub, key, key)
+                if err:
+                    errors.append(f"{path} key {key!r}: {err}")
+    return errors
+
+
+def _apply_array_contains(matcher: dict[str, Any], expected: Any, actual: Any, path: str) -> list[str]:
+    """Apply arrayContains matcher: each variant must match at least one element."""
+    errors: list[str] = []
+    if not isinstance(actual, list):
+        return errors
+    exp = expected[0] if isinstance(expected, list) else expected
+    errors.extend(
+        f"{path}: no element in array matches required variant"
+        for variant in matcher.get("variants", [])
+        if not any(not _compare(exp, item, variant.get("rules", {}), "$", partial=True) for item in actual)
+    )
+    return errors
+
+
+def _apply_collection_matcher(
+    match_type: str,
+    matcher: dict[str, Any],
+    expected: Any,
+    actual: Any,
+    path: str,
+) -> list[str] | None:
+    """Handle collection-level matchers (eachValue, values, eachKey, arrayContains).
+
+    Returns a list of errors if the matcher was handled, or None if it's a leaf matcher.
+    """
+    if match_type == "eachValue":
+        return _apply_each_value(matcher, expected, actual, path)
+    if match_type == "values":
+        return _apply_values(matcher, expected, actual, path)
+    if match_type == "eachKey":
+        return _apply_each_key(matcher, actual, path)
+    if match_type == "arrayContains":
+        return _apply_array_contains(matcher, expected, actual, path)
+    return None  # leaf matcher — caller handles
+
+
+def _apply_matchers(
+    matchers: list[dict[str, Any]],
+    expected: Any,
+    actual: Any,
+    path: str,
+) -> list[str]:
+    """Apply a list of Pact matchers at a given path."""
+    errors: list[str] = []
+    for matcher in matchers:
+        match_type = matcher.get("match", "equality")
+        collection_errors = _apply_collection_matcher(match_type, matcher, expected, actual, path)
+        if collection_errors is not None:
+            errors.extend(collection_errors)
+        else:
+            err = apply_single_matcher(matcher, expected, actual)
+            if err:
+                errors.append(f"{path}: {err}")
+    return errors
+
+
+def _compare(
     expected: Any,
     actual: Any,
     section_rules: dict[str, Any],
@@ -252,69 +356,12 @@ def _compare(  # noqa: PLR0912, PLR0915
     *,
     partial: bool,
 ) -> list[str]:
-    errors: list[str] = []
-
     matchers = _find_rule_matchers(section_rules, path)
 
-    if matchers is not None:  # noqa: PLR1702
-        for matcher in matchers:
-            match_type = matcher.get("match", "equality")
+    if matchers is not None:
+        return _apply_matchers(matchers, expected, actual, path)
 
-            if match_type == "eachValue":
-                sub_rules_list = matcher.get("rules", [])
-                exp_item = expected[0] if isinstance(expected, list) else expected
-                exp_val = next(iter(expected.values())) if isinstance(expected, dict) else expected
-                if isinstance(actual, list):
-                    for i, item in enumerate(actual):
-                        for sub in sub_rules_list:
-                            err = apply_single_matcher(sub, exp_item, item)
-                            if err:
-                                errors.append(f"{path}[{i}]: {err}")
-                elif isinstance(actual, dict):
-                    for key, val in actual.items():
-                        for sub in sub_rules_list:
-                            err = apply_single_matcher(sub, exp_val, val)
-                            if err:
-                                errors.append(f"{path}.{key}: {err}")
-                continue
-
-            if match_type == "values":
-                sub_rules_list = matcher.get("rules", [])
-                exp_val = next(iter(expected.values())) if isinstance(expected, dict) else expected
-                if isinstance(actual, dict):
-                    for key, val in actual.items():
-                        for sub in sub_rules_list:
-                            err = apply_single_matcher(sub, exp_val, val)
-                            if err:
-                                errors.append(f"{path}.{key}: {err}")
-                continue
-
-            if match_type == "eachKey":
-                sub_rules_list = matcher.get("rules", [])
-                if isinstance(actual, dict):
-                    for key in actual:
-                        for sub in sub_rules_list:
-                            err = apply_single_matcher(sub, key, key)
-                            if err:
-                                errors.append(f"{path} key {key!r}: {err}")
-                continue
-
-            if match_type == "arrayContains":
-                variants = matcher.get("variants", [])
-                if isinstance(actual, list):
-                    exp_item = expected[0] if isinstance(expected, list) else expected
-                    for variant in variants:
-                        variant_rules = variant.get("rules", {})
-                        found = any(not _compare(exp_item, item, variant_rules, "$", partial=True) for item in actual)
-                        if not found:
-                            errors.append(f"{path}: no element in array matches required variant")
-                continue
-
-            err = apply_single_matcher(matcher, expected, actual)
-            if err:
-                errors.append(f"{path}: {err}")
-
-        return errors
+    errors: list[str] = []
 
     if isinstance(expected, dict):
         if not isinstance(actual, dict):

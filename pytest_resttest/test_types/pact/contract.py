@@ -61,7 +61,9 @@ class PactInteractionTest(HttpTestBase):
         return list(merged.items())
 
     @override
-    async def build_request_args(self, suite: Suite, exit_stack: AsyncExitStack, context: dict[str, Any]) -> dict[str, Any]:  # noqa: PLR0912
+    async def build_request_args(  # noqa: PLR0912
+        self, suite: Suite, exit_stack: AsyncExitStack, context: dict[str, Any]
+    ) -> dict[str, Any]:
         """
         Build request args merging: suite defaults -> interaction -> override.
 
@@ -83,16 +85,13 @@ class PactInteractionTest(HttpTestBase):
         # Rebuild query: base already has url_query + self.query (override).
         # Insert interaction query between them (override still wins).
         if self.interaction.request.query:
-            interaction_q = self.interaction.request.query
-            if isinstance(interaction_q, str):
-                interaction_q = parse_qs(interaction_q, keep_blank_values=True)
-            interaction_pairs = [(key, val) for key, vals in interaction_q.items() for val in vals]
-            existing = params.get("params", [])
-            merged_q: dict[str, str] = dict(interaction_pairs)
-            merged_q.update(existing)
-            new_params = list(merged_q.items())
-            if new_params:
-                params["params"] = new_params
+            iq = self.interaction.request.query
+            if isinstance(iq, str):
+                iq = parse_qs(iq, keep_blank_values=True)
+            merged_q: dict[str, str] = {k: v for k, vals in iq.items() for v in vals}
+            merged_q.update(params.get("params", []))
+            if merged_q:
+                params["params"] = list(merged_q.items())
             else:
                 params.pop("params", None)
 
@@ -108,12 +107,7 @@ class PactInteractionTest(HttpTestBase):
 
         # Add body from interaction
         if self.interaction.request.body is not None:
-            content_type = ""
-            for name, val in params.get("headers", []):
-                if name == "content-type":
-                    content_type = val
-                    break
-
+            content_type = next((v for n, v in params.get("headers", []) if n == "content-type"), "")
             body = self.interaction.request.body
             if isinstance(body, (dict, list)) or "application/json" in content_type:
                 params["content"] = orjson.dumps(body)

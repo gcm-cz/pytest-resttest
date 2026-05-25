@@ -230,6 +230,35 @@ def _format_line_with_padding(line: str, width: int) -> str:
     return f"\u2502  {line}{RESET}{' ' * line_padding}\u2502"
 
 
+def _wrap_long_line(line: str, max_line_width: int, width: int) -> list[str]:
+    """Split a line that exceeds max_line_width into wrapped segments."""
+    out: list[str] = []
+    words = line.split(" ")
+    current_line = ""
+    first = True
+
+    while words:
+        fits = len(unescape(current_line)) + len(unescape(words[0])) + 3 <= max_line_width
+        empty = len(unescape(current_line).strip().lstrip("\u2026")) == 0
+        if fits or empty:
+            current_line += words.pop(0) + " "
+        else:
+            current_color = get_escapes(current_line)
+            current_line = current_line.rstrip()
+            if words:
+                pad = f"{' ' * (max_line_width - len(unescape(current_line)) - 1)}\u21a9"
+                current_line += f"{RESET}{colored(pad, 'light_grey', force_color=True)} "
+            out.append(_format_line_with_padding(current_line, width))
+            if first:
+                first = False
+                max_line_width -= 2
+            current_line = f"{colored('\u2026 ', 'light_grey', force_color=True)}{current_color}"
+
+    if current_line:
+        out.append(_format_line_with_padding(current_line, width))
+    return out
+
+
 def boxed(
     text: str,
     header: str | None = None,
@@ -251,8 +280,6 @@ def boxed(
         Boxed text
 
     """
-    # pylint: disable=too-many-locals
-
     out: list[str] = []
     lines = text.splitlines()
 
@@ -272,42 +299,9 @@ def boxed(
     out.append(f"\u250c\u2500 {colored(header, color, attrs=attrs, force_color=True)} {'\u2500' * header_padding}\u2510")
 
     for line in lines:
-        line_length = len(unescape(line))
         max_line_width = width - 5
-
-        if line_length > max_line_width:
-            # Need to split line into multiple...
-            words = line.split(" ")
-            current_line = ""
-            is_first_line = True
-
-            while words:
-                if (
-                    len(unescape(current_line)) + len(unescape(words[0])) + 3 <= max_line_width
-                    or len(unescape(current_line).strip().lstrip("\u2026")) == 0
-                ):
-                    current_line += words.pop(0) + " "
-                else:
-                    current_color = get_escapes(current_line)
-                    current_line = current_line.rstrip()  # Remove trailing space
-
-                    # There are still words left to be printed, append line feed.
-                    if words:
-                        current_line_length = len(unescape(current_line))
-                        outdent = f"{' ' * (max_line_width - current_line_length - 1)}\u21a9"
-                        current_line += f"{RESET}{colored(outdent, 'light_grey', force_color=True)} "
-
-                    out.append(_format_line_with_padding(current_line, width))
-
-                    if is_first_line:
-                        is_first_line = False
-                        max_line_width -= 2
-
-                    current_line = f"{colored('\u2026 ', 'light_grey', force_color=True)}{current_color}"
-
-            # Write remaining line
-            if current_line:
-                out.append(_format_line_with_padding(current_line, width))
+        if len(unescape(line)) > max_line_width:
+            out.extend(_wrap_long_line(line, max_line_width, width))
         else:
             out.append(_format_line_with_padding(line, width))
 

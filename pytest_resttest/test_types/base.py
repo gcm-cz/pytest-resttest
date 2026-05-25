@@ -30,7 +30,7 @@ class BaseTest(BaseModel):
 
         return set()
 
-    def expand(self, suite_dir: Path) -> list[BaseTest] | None:  # noqa: ARG002
+    def expand(self, suite_dir: Path) -> list[BaseTest] | None:  # noqa: ARG002, PLR6301
         """
         Expand this test into multiple sub-tests at collection time.
 

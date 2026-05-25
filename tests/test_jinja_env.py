@@ -3,6 +3,7 @@ from typing import Any
 
 import pytest
 from assertpy import assert_that
+
 from pytest_resttest.jinja.env import JINJA_ENV
 from pytest_resttest.lib.stored_result import ItemNotStoredError, StoredResult
 

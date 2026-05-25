@@ -74,6 +74,11 @@ disable = [
     "no-self-use", # Handled by ruff
     "unnecessary-dunder-call", # Handled by ruff
     "redefined-builtin", # Handled by ruff
+    "missing-function-docstring", # Handled by ruff (D103)
+    "missing-class-docstring", # Handled by ruff (D101)
+    "missing-method-docstring", # Handled by ruff (D102)
+    "use-implicit-booleaness-not-comparison", # == [] is more explicit than not x in test assertions
+    "redefined-outer-name", # fixture names in tests intentionally shadow outer names
 ]
 enable = [
     "useless-suppression"
@@ -188,6 +193,32 @@ ignore = [
     "TRY400", # logging.error in catch block... you often want to log multiple lines, and only one is exception
     "TRY401", # verbose-log-message - `logging.exception(exc)` is not bad.
     "ANN401", # usage of Any
+    "FAST002", # FastAPI examples use older response annotation style
+    "FAST003", # FastAPI examples
+    "DOC501", # FastAPI examples missing raised exceptions in docstring
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = [
+    "S101",     # assert required by pytest
+    "D101",     # missing docstring in public class
+    "D102",     # missing docstring in public method
+    "D103",     # missing docstring in public function
+    "PLC0415",  # import not at top of file — lazy imports in test functions are intentional
+    "ANN001",   # missing type annotations optional in tests
+    "ANN204",   # missing return type optional in tests
+    "FBT003",   # bool positional arg in test calls is fine
+    "PLR2004",  # magic value comparison in tests is fine
+    "DTZ001",   # naive datetime in tests is intentional
+    "ARG001",   # unused function argument in fixture tests
+    "ARG002",   # unused method argument in test helpers
+    "PLR6301",  # method could be static — not relevant for test helpers
+]
+"examples/**" = [
+    "D101",     # missing docstring in public class
+    "D102",     # missing docstring in public method
+    "D103",     # missing docstring in public function
+    "RUF029",   # async fixtures required by pytest-asyncio
 ]
 
 [tool.ruff.lint.pylint]

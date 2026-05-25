@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from pytest_resttest import Suite, SuiteDefaults
 from pytest_resttest.lib.stored_result import StoredResult
 from pytest_resttest.test_types.pact.contract import PactContractsTest
-from pytest_resttest.test_types.pact.models import PactContractsParams, PactStateSetup
+from pytest_resttest.test_types.pact.models import PactContractsParams
 
 PACTS_DIR = Path(__file__).parent / "pacts"
 
@@ -56,8 +56,7 @@ async def test_pact_e2e_asgi_app(tmp_path: Path) -> None:
             await suite.run_test(item, stack, context)
 
 
-@pytest.mark.asyncio
-async def test_pact_e2e_state_setup_config(tmp_path: Path) -> None:
+def test_pact_e2e_state_setup_config(tmp_path: Path) -> None:
     """State setup is correctly wired from pact_contracts config to PactInteractionTest."""
     shutil.copy(PACTS_DIR / "e2e_contract.json", tmp_path / "e2e_contract.json")
 

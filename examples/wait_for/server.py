@@ -1,6 +1,6 @@
 import asyncio
 from http import HTTPStatus
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Path, Query
 from pydantic import BaseModel
@@ -28,7 +28,7 @@ async def simulate_work(task: Task, who: str) -> None:
 
 
 @app.post("/task", status_code=HTTPStatus.ACCEPTED)
-async def create_task(who: str = Query()) -> Task:
+async def create_task(who: Annotated[str, Query()]) -> Task:
     """Create a new task and start processing it asynchronously."""
 
     task = Task(id=len(tasks) + 1)
@@ -38,7 +38,7 @@ async def create_task(who: str = Query()) -> Task:
 
 
 @app.get("/task/{taskId}")
-async def get_task_status(task_id: int = Path(alias="taskId")) -> Task:
+async def get_task_status(task_id: Annotated[int, Path(alias="taskId")]) -> Task:
     """Get the status of a task by its ID."""
 
     task = tasks.get(task_id)

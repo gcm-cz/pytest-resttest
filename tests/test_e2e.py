@@ -1,4 +1,5 @@
 import json
+from typing import Annotated
 
 import pytest
 from fastapi import FastAPI, Query
@@ -14,7 +15,7 @@ app = FastAPI()
 
 
 @app.get("/status")
-async def get_with_status(status: int = Query(default=200)) -> Response:
+async def get_with_status(status: Annotated[int, Query()] = 200) -> Response:
     return Response(status_code=status, content="Status code")
 
 

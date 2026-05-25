@@ -1,4 +1,5 @@
-import pytest
+
+import math
 
 from pytest_resttest.test_types.pact.matching import (
     apply_matching_rules,
@@ -95,6 +96,7 @@ def test_normalize_rules_v3_passthrough() -> None:
 def test_matcher_equality_pass() -> None:
     assert apply_single_matcher({"match": "equality"}, "foo", "foo") is None
 
+
 def test_matcher_equality_fail() -> None:
     assert apply_single_matcher({"match": "equality"}, "foo", "bar") is not None
 
@@ -103,11 +105,14 @@ def test_matcher_equality_fail() -> None:
 def test_matcher_type_pass_str() -> None:
     assert apply_single_matcher({"match": "type"}, "expected", "actual") is None
 
+
 def test_matcher_type_pass_int() -> None:
     assert apply_single_matcher({"match": "type"}, 1, 42) is None
 
+
 def test_matcher_type_fail() -> None:
     assert apply_single_matcher({"match": "type"}, "string", 42) is not None
+
 
 def test_matcher_type_bool_not_int() -> None:
     assert apply_single_matcher({"match": "type"}, True, 1) is not None
@@ -117,6 +122,7 @@ def test_matcher_type_bool_not_int() -> None:
 def test_matcher_regex_pass() -> None:
     assert apply_single_matcher({"match": "regex", "regex": r"\d+"}, "123", "456") is None
 
+
 def test_matcher_regex_fail() -> None:
     assert apply_single_matcher({"match": "regex", "regex": r"\d+"}, "123", "abc") is not None
 
@@ -124,6 +130,7 @@ def test_matcher_regex_fail() -> None:
 # --- include ---
 def test_matcher_include_pass() -> None:
     assert apply_single_matcher({"match": "include"}, "foo", "foobar") is None
+
 
 def test_matcher_include_fail() -> None:
     assert apply_single_matcher({"match": "include"}, "baz", "foobar") is not None
@@ -133,8 +140,10 @@ def test_matcher_include_fail() -> None:
 def test_matcher_integer_pass() -> None:
     assert apply_single_matcher({"match": "integer"}, None, 42) is None
 
+
 def test_matcher_integer_fail_float() -> None:
     assert apply_single_matcher({"match": "integer"}, None, 42.0) is not None
+
 
 def test_matcher_integer_fail_bool() -> None:
     assert apply_single_matcher({"match": "integer"}, None, True) is not None
@@ -142,7 +151,8 @@ def test_matcher_integer_fail_bool() -> None:
 
 # --- decimal ---
 def test_matcher_decimal_pass() -> None:
-    assert apply_single_matcher({"match": "decimal"}, None, 3.14) is None
+    assert apply_single_matcher({"match": "decimal"}, None, math.pi) is None
+
 
 def test_matcher_decimal_fail() -> None:
     assert apply_single_matcher({"match": "decimal"}, None, 3) is not None
@@ -152,8 +162,10 @@ def test_matcher_decimal_fail() -> None:
 def test_matcher_number_pass_int() -> None:
     assert apply_single_matcher({"match": "number"}, None, 42) is None
 
+
 def test_matcher_number_pass_float() -> None:
-    assert apply_single_matcher({"match": "number"}, None, 3.14) is None
+    assert apply_single_matcher({"match": "number"}, None, math.pi) is None
+
 
 def test_matcher_number_fail_bool() -> None:
     assert apply_single_matcher({"match": "number"}, None, True) is not None
@@ -163,6 +175,7 @@ def test_matcher_number_fail_bool() -> None:
 def test_matcher_null_pass() -> None:
     assert apply_single_matcher({"match": "null"}, None, None) is None
 
+
 def test_matcher_null_fail() -> None:
     assert apply_single_matcher({"match": "null"}, None, 0) is not None
 
@@ -170,6 +183,7 @@ def test_matcher_null_fail() -> None:
 # --- boolean ---
 def test_matcher_boolean_pass() -> None:
     assert apply_single_matcher({"match": "boolean"}, None, True) is None
+
 
 def test_matcher_boolean_fail() -> None:
     assert apply_single_matcher({"match": "boolean"}, None, 1) is not None
@@ -179,6 +193,7 @@ def test_matcher_boolean_fail() -> None:
 def test_matcher_not_empty_pass() -> None:
     assert apply_single_matcher({"match": "notEmpty"}, None, "hello") is None
     assert apply_single_matcher({"match": "notEmpty"}, None, [1]) is None
+
 
 def test_matcher_not_empty_fail() -> None:
     assert apply_single_matcher({"match": "notEmpty"}, None, "") is not None
@@ -192,6 +207,7 @@ def test_matcher_present_pass() -> None:
     assert apply_single_matcher({"match": "present"}, None, "anything") is None
     assert apply_single_matcher({"match": "present"}, None, 0) is None
 
+
 def test_matcher_present_fail() -> None:
     assert apply_single_matcher({"match": "present"}, None, None) is not None
 
@@ -200,20 +216,26 @@ def test_matcher_present_fail() -> None:
 def test_matcher_min_pass() -> None:
     assert apply_single_matcher({"match": "min", "min": 2}, None, [1, 2, 3]) is None
 
+
 def test_matcher_min_fail() -> None:
     assert apply_single_matcher({"match": "min", "min": 5}, None, [1, 2]) is not None
+
 
 def test_matcher_max_pass() -> None:
     assert apply_single_matcher({"match": "max", "max": 5}, None, [1, 2]) is None
 
+
 def test_matcher_max_fail() -> None:
     assert apply_single_matcher({"match": "max", "max": 2}, None, [1, 2, 3]) is not None
+
 
 def test_matcher_minmax_pass() -> None:
     assert apply_single_matcher({"match": "minmax", "min": 1, "max": 3}, None, [1, 2]) is None
 
+
 def test_matcher_minmax_fail_low() -> None:
     assert apply_single_matcher({"match": "minmax", "min": 3, "max": 5}, None, [1]) is not None
+
 
 def test_matcher_minmax_fail_high() -> None:
     assert apply_single_matcher({"match": "minmax", "min": 1, "max": 2}, None, [1, 2, 3]) is not None
@@ -223,11 +245,14 @@ def test_matcher_minmax_fail_high() -> None:
 def test_matcher_timestamp_pass() -> None:
     assert apply_single_matcher({"match": "timestamp", "format": "yyyy-MM-dd'T'HH:mm:ss"}, None, "2024-01-15T10:30:00") is None
 
+
 def test_matcher_timestamp_fail() -> None:
     assert apply_single_matcher({"match": "timestamp", "format": "yyyy-MM-dd'T'HH:mm:ss"}, None, "not-a-date") is not None
 
+
 def test_matcher_date_pass() -> None:
     assert apply_single_matcher({"match": "date", "format": "yyyy-MM-dd"}, None, "2024-01-15") is None
+
 
 def test_matcher_time_pass() -> None:
     assert apply_single_matcher({"match": "time", "format": "HH:mm:ss"}, None, "10:30:00") is None
@@ -237,6 +262,7 @@ def test_matcher_time_pass() -> None:
 def test_matcher_semver_pass() -> None:
     assert apply_single_matcher({"match": "semver"}, None, "1.2.3") is None
     assert apply_single_matcher({"match": "semver"}, None, "1.2.3-alpha.1") is None
+
 
 def test_matcher_semver_fail() -> None:
     assert apply_single_matcher({"match": "semver"}, None, "1.2") is not None
@@ -248,6 +274,7 @@ def test_matcher_status_code_success() -> None:
     assert apply_single_matcher({"match": "statusCode", "status": "success"}, None, 200) is None
     assert apply_single_matcher({"match": "statusCode", "status": "success"}, None, 204) is None
     assert apply_single_matcher({"match": "statusCode", "status": "success"}, None, 400) is not None
+
 
 def test_matcher_status_code_client_error() -> None:
     assert apply_single_matcher({"match": "statusCode", "status": "clientError"}, None, 404) is None

@@ -7,7 +7,7 @@ import pytest
 
 class LoggingConn(Connection):
     def __call__(self, sql: str) -> Any:
-        logging.info(f"Executing SQL: {sql}")
+        logging.info("Executing SQL: %s", sql)
         return super().__call__(sql)
 
 

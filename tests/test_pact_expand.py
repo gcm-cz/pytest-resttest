@@ -1,8 +1,6 @@
 import json
 from pathlib import Path
 
-import pytest
-
 from pytest_resttest.test_types.base import BaseTest
 
 
@@ -15,7 +13,7 @@ class NonExpandableTest(BaseTest):
 
 def test_base_test_expand_returns_none() -> None:
     t = NonExpandableTest(name="t")
-    assert t.expand(Path(".")) is None
+    assert t.expand(Path()) is None
 
 
 PACTS_DIR = Path(__file__).parent / "pacts"

@@ -1,9 +1,7 @@
 import json
 from pathlib import Path
 
-import pytest
-
-from pytest_resttest.test_types.pact.models import PactContract, PactProviderState
+from pytest_resttest.test_types.pact.models import PactContract
 
 PACTS_DIR = Path(__file__).parent / "pacts"
 

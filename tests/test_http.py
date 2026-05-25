@@ -159,7 +159,7 @@ async def test_query_from_endpoint_mixed_with_other_query_args() -> None:
 
 
 @pytest.mark.asyncio
-async def test_removal_when_None() -> None:
+async def test_removal_when_none() -> None:
     s = Suite(
         name="test",
         defaults=SuiteDefaults(

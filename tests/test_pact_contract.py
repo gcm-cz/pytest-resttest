@@ -1,5 +1,4 @@
 from contextlib import AsyncExitStack
-from pathlib import Path
 from unittest.mock import MagicMock
 
 import orjson
@@ -184,5 +183,5 @@ async def test_response_evaluation_wrong_status() -> None:
     )
 
     resp = _make_mock_response(404, None)
-    with pytest.raises(RestAssertionError, match="[Ss]tatus"):
+    with pytest.raises(RestAssertionError, match=r"[Ss]tatus"):
         await test.evaluate_http_response(resp, {"request": {}})

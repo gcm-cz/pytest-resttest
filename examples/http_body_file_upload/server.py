@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from fastapi import FastAPI, File, Form, UploadFile
 from pydantic import BaseModel
 
@@ -14,7 +16,10 @@ class UploadResult(BaseModel):
 
 
 @app.post("/upload")
-async def create_upload_file(my_document: UploadFile = File(...), additional_field: str = Form()) -> UploadResult:  # noqa: B008
+async def create_upload_file(
+    my_document: Annotated[UploadFile, File()],
+    additional_field: Annotated[str, Form()],
+) -> UploadResult:
     """Endpoint demonstrating file upload."""
 
     return UploadResult(
