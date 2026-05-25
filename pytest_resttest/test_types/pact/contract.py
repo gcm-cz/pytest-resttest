@@ -5,13 +5,13 @@ import warnings
 from collections.abc import Set
 from contextlib import AsyncExitStack
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, Any, cast, override
 from urllib.parse import parse_qs, urlencode
 
 import orjson
 
 from pytest_resttest.models.exceptions import RestAssertionError, TestConfigError, TestMalformed
-from pytest_resttest.models.http_types import FixtureTarget
+from pytest_resttest.models.http_types import FixtureTarget, Headers
 from pytest_resttest.models.suite import Suite
 from pytest_resttest.test_types.base import BaseTest
 from pytest_resttest.test_types.http.base import HttpTestBase
@@ -48,6 +48,18 @@ class PactInteractionTest(HttpTestBase):
             fixtures.add(self.state_setup.target.fixture)
         return fixtures
 
+    async def _collect_interaction_headers(self, suite: Suite, context: dict[str, Any]) -> list[tuple[str, str]]:
+        """Merge headers from suite defaults, interaction, and test-level override."""
+        suite_hdrs = await self._process_headers([(["defaults", "headers"], suite.defaults.headers or [])], context)
+        interaction_hdrs = await self._process_headers(
+            [(["interaction", "headers"], cast(Headers, self.interaction.request.headers or {}))], context
+        )
+        override_hdrs = await self._process_headers([(["headers"], self.headers or [])], context)
+        merged: dict[str, str] = dict(suite_hdrs)
+        merged.update(interaction_hdrs)
+        merged.update(override_hdrs)
+        return list(merged.items())
+
     @override
     async def build_request_args(self, suite: Suite, exit_stack: AsyncExitStack, context: dict[str, Any]) -> dict[str, Any]:  # noqa: PLR0912
         """
@@ -74,11 +86,7 @@ class PactInteractionTest(HttpTestBase):
             interaction_q = self.interaction.request.query
             if isinstance(interaction_q, str):
                 interaction_q = parse_qs(interaction_q, keep_blank_values=True)
-            interaction_pairs = [
-                (key, val)
-                for key, vals in interaction_q.items()
-                for val in vals
-            ]
+            interaction_pairs = [(key, val) for key, vals in interaction_q.items() for val in vals]
             existing = params.get("params", [])
             merged_q: dict[str, str] = dict(interaction_pairs)
             merged_q.update(existing)
@@ -90,22 +98,9 @@ class PactInteractionTest(HttpTestBase):
 
         # Rebuild headers: suite defaults < interaction headers < override.
         try:
-            suite_hdrs = await self._process_headers(
-                [(["defaults", "headers"], suite.defaults.headers or [])], context
-            )
-            interaction_hdrs = await self._process_headers(
-                [(["interaction", "headers"], self.interaction.request.headers or {})], context
-            )
-            override_hdrs = await self._process_headers(
-                [(["headers"], self.headers or [])], context
-            )
-
-            merged_h: dict[str, str] = dict(suite_hdrs)
-            merged_h.update(interaction_hdrs)
-            merged_h.update(override_hdrs)
-
+            merged_h = await self._collect_interaction_headers(suite, context)
             if merged_h:
-                params["headers"] = list(merged_h.items())
+                params["headers"] = merged_h
             else:
                 params.pop("headers", None)
         except TestMalformed as exc:
@@ -143,9 +138,7 @@ class PactInteractionTest(HttpTestBase):
         errors: list[str] = []
 
         if resp.status_code != self.interaction.response.status:
-            errors.append(
-                f"Status: expected {self.interaction.response.status}, got {resp.status_code}"
-            )
+            errors.append(f"Status: expected {self.interaction.response.status}, got {resp.status_code}")
 
         actual_body: Any = resp.content
         ct = resp.headers.get("content-type", "")
@@ -221,8 +214,7 @@ class PactInteractionTest(HttpTestBase):
                 )
                 if action == "setup" and resp.status_code >= _HTTP_ERROR_THRESHOLD:
                     raise RestAssertionError(  # noqa: TRY301
-                        f"Provider state setup failed for state '{state.name}': "
-                        f"status {resp.status_code}"
+                        f"Provider state setup failed for state '{state.name}': status {resp.status_code}"
                     )
                 if action == "teardown" and resp.status_code >= _HTTP_ERROR_THRESHOLD:
                     warnings.warn(
@@ -233,9 +225,7 @@ class PactInteractionTest(HttpTestBase):
                 raise
             except Exception as exc:
                 if action == "setup":
-                    raise RestAssertionError(
-                        f"Provider state setup error for state '{state.name}': {exc}"
-                    ) from exc
+                    raise RestAssertionError(f"Provider state setup error for state '{state.name}': {exc}") from exc
                 warnings.warn(
                     f"Provider state teardown error for state '{state.name}': {exc}",
                     stacklevel=2,
@@ -312,9 +302,7 @@ class PactContractsTest(BaseTest):
 
     @override
     async def __call__(self, suite: Suite, exit_stack: AsyncExitStack, context: dict[str, Any]) -> None:
-        raise RuntimeError(
-            "PactContractsTest cannot be called directly — it must be expanded via expand() first."
-        )
+        raise RuntimeError("PactContractsTest cannot be called directly — it must be expanded via expand() first.")
 
 
 def _load_contract(path: Path) -> PactContract:

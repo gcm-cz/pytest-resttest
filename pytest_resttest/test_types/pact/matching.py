@@ -119,13 +119,14 @@ _SEMVER_RE = re.compile(
 
 def _pact_format_to_strptime(fmt: str) -> str:
     return (
-        fmt.replace("yyyy", "%Y")
-           .replace("MM", "%m")
-           .replace("dd", "%d")
-           .replace("HH", "%H")
-           .replace("mm", "%M")
-           .replace("ss", "%S")
-           .replace("'T'", "T")
+        fmt
+        .replace("yyyy", "%Y")
+        .replace("MM", "%m")
+        .replace("dd", "%d")
+        .replace("HH", "%H")
+        .replace("mm", "%M")
+        .replace("ss", "%S")
+        .replace("'T'", "T")
     )
 
 
@@ -143,8 +144,10 @@ def apply_single_matcher(matcher: dict[str, Any], expected: Any, actual: Any) ->
                 return f"expected {expected!r} == {actual!r}"
 
         case "type":
+
             def _type(v: Any) -> type:
                 return bool if isinstance(v, bool) else type(v)
+
             if _type(actual) != _type(expected):
                 return f"expected type {_type(expected).__name__!r}, got {_type(actual).__name__!r}"
 
@@ -228,9 +231,7 @@ def apply_single_matcher(matcher: dict[str, Any], expected: Any, actual: Any) ->
     return None
 
 
-def _find_rule_matchers(
-    section_rules: dict[str, Any], path: str
-) -> list[dict[str, Any]] | None:
+def _find_rule_matchers(section_rules: dict[str, Any], path: str) -> list[dict[str, Any]] | None:
     if path in section_rules:
         rule = section_rules[path]
         return rule.get("matchers", [rule])
@@ -304,10 +305,7 @@ def _compare(  # noqa: PLR0912, PLR0915
                     exp_item = expected[0] if isinstance(expected, list) else expected
                     for variant in variants:
                         variant_rules = variant.get("rules", {})
-                        found = any(
-                            not _compare(exp_item, item, variant_rules, "$", partial=True)
-                            for item in actual
-                        )
+                        found = any(not _compare(exp_item, item, variant_rules, "$", partial=True) for item in actual)
                         if not found:
                             errors.append(f"{path}: no element in array matches required variant")
                 continue
@@ -328,11 +326,7 @@ def _compare(  # noqa: PLR0912, PLR0915
             else:
                 errors.extend(_compare(exp_val, actual[key], section_rules, f"{path}.{key}", partial=partial))
         if not partial:
-            errors.extend(
-                f"{path}.{key}: unexpected key in actual response"
-                for key in actual
-                if key not in expected
-            )
+            errors.extend(f"{path}.{key}: unexpected key in actual response" for key in actual if key not in expected)
 
     elif isinstance(expected, list):
         if not isinstance(actual, list):
