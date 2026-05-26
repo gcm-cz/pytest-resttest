@@ -76,6 +76,7 @@ class WaitForSuccess(BaseTest):
 
         while (attempt < max_attempts) if max_attempts is not None else True:
             try:
+                context["x_grid_attempt"] = attempt + 1
                 await self.wait_for(suite, exit_stack, context)
                 return  # noqa: TRY300  # Success
             except TestMalformed:
