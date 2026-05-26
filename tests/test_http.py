@@ -247,3 +247,72 @@ async def test_cookie_value_with_semicolon_is_encoded() -> None:
     jar.load(cookie_header)
     assert "token" in jar
     assert jar["token"].value == "a;b"
+
+
+# --- X-Grid header tests ---
+
+
+@pytest.mark.asyncio
+async def test_x_grid_header_injected_from_context() -> None:
+    """x_grid_id in context → x-grid header prepended before user headers."""
+    s = Suite(name="test_suite")
+    t = HttpTestBase(
+        name="my_test",
+        endpoint="/",
+        method="GET",
+        headers={"Authorization": "Bearer token"},
+    )
+
+    params = await t.build_request_args(s, AsyncExitStack(), {"x_grid_id": "test_suite/0/my_test"})
+
+    headers = params["headers"]
+    # x-grid must be present
+    assert ("x-grid", "test_suite/0/my_test") in headers
+    # user header must also be present
+    assert ("authorization", "Bearer token") in headers
+    # x-grid must appear before user headers (first entry)
+    x_grid_pos = next(i for i, (k, _) in enumerate(headers) if k == "x-grid")
+    auth_pos = next(i for i, (k, _) in enumerate(headers) if k == "authorization")
+    assert x_grid_pos < auth_pos
+
+
+@pytest.mark.asyncio
+async def test_x_grid_header_with_attempt_suffix() -> None:
+    """x_grid_attempt in context → header value gets /{attempt} suffix."""
+    s = Suite(name="test_suite")
+    t = HttpTestBase(name="my_test", endpoint="/", method="GET")
+
+    params = await t.build_request_args(
+        s, AsyncExitStack(), {"x_grid_id": "test_suite/0/my_test", "x_grid_attempt": 2}
+    )
+
+    assert ("x-grid", "test_suite/0/my_test/2") in params["headers"]
+
+
+@pytest.mark.asyncio
+async def test_x_grid_header_absent_when_no_context_key() -> None:
+    """No x_grid_id in context → no x-grid header injected."""
+    s = Suite(name="test_suite")
+    t = HttpTestBase(name="my_test", endpoint="/", method="GET")
+
+    params = await t.build_request_args(s, AsyncExitStack(), {})
+
+    headers = params.get("headers", [])
+    assert not any(k == "x-grid" for k, _ in headers)
+
+
+@pytest.mark.asyncio
+async def test_x_grid_header_user_dict_overrides_auto() -> None:
+    """User dict header x-grid overrides auto-injected value (dict-merge semantics)."""
+    s = Suite(name="test_suite")
+    t = HttpTestBase(
+        name="my_test",
+        endpoint="/",
+        method="GET",
+        headers={"x-grid": "custom-value"},
+    )
+
+    params = await t.build_request_args(s, AsyncExitStack(), {"x_grid_id": "test_suite/0/my_test"})
+
+    x_grid_values = [v for k, v in params["headers"] if k == "x-grid"]
+    assert x_grid_values == ["custom-value"]

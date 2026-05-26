@@ -360,8 +360,16 @@ class HttpTestBase(BaseTest):
             errors.extend(exc.errors)
 
         try:
+            x_grid_id = context.get("x_grid_id")
+            x_grid_sources: list[tuple[list[str | int], Any]] = []
+            if x_grid_id is not None:
+                attempt = context.get("x_grid_attempt")
+                x_grid_value = f"{x_grid_id}/{attempt}" if attempt is not None else str(x_grid_id)
+                x_grid_sources = [(["x_grid"], {"x-grid": x_grid_value})]
+
             params["headers"] = await self._process_headers(
                 [
+                    *x_grid_sources,
                     (["defaults", "headers"], suite.defaults.headers or []),
                     (["headers"], self.headers or []),
                 ],

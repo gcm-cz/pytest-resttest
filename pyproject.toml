@@ -40,6 +40,10 @@ Issues = "https://gitlab.com/gcm-cz/pytest-resttest/-/issues"
 [project.entry-points.pytest11]
 myproject = "pytest_resttest.pytest_hooks"
 
+[tool.pytest.ini_options]
+asyncio_mode = "strict"
+pythonpath = ["."]
+
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
