@@ -60,7 +60,7 @@ pytest_resttest/test_types/pact/
 ```python
 class PactStateSetup(BaseModel):
     target: HttpTarget | None = None  # defaults to pact_contracts.target
-    endpoint: str                     # e.g. "/_pact/setup"
+    endpoint: str  # e.g. "/_pact/setup"
 ```
 
 Used in `PactContractsParams.state_setup: PactStateSetup | None`.

@@ -133,14 +133,6 @@ class PartialSuite(BaseModel):
 
         return cls.load_suite_from_file(Path(include.file), PartialSuite)
 
-    @overload
-    @staticmethod
-    def load_suite_from_file(filename: Path, suite_class: None = None) -> Suite: ...
-
-    @overload
-    @staticmethod
-    def load_suite_from_file(filename: Path, suite_class: type[SuiteT]) -> SuiteT: ...
-
     @staticmethod
     def _read_yaml_data(filename: Path) -> Any:
         with filename.open(encoding="utf-8") as f:
@@ -160,6 +152,14 @@ class PartialSuite(BaseModel):
             return suite_class.model_validate(data)
         finally:
             os.chdir(current_cwd)
+
+    @overload
+    @staticmethod
+    def load_suite_from_file(filename: Path, suite_class: None = None) -> Suite: ...
+
+    @overload
+    @staticmethod
+    def load_suite_from_file(filename: Path, suite_class: type[SuiteT]) -> SuiteT: ...
 
     @staticmethod
     def load_suite_from_file(filename: Path, suite_class: type[SuiteT] | type[Suite] | None = None) -> SuiteT | Suite:

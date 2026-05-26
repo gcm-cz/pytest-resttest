@@ -42,30 +42,30 @@ def test_load(yaml: str, expected_data: Any) -> None:
     "data,expected_yaml",
     [
         (
-                Unsorted([1, 2, 3]),
-                """!unsorted
+            Unsorted([1, 2, 3]),
+            """!unsorted
 - 1
 - 2
 - 3
 """,
         ),
         (
-                PartialList([1, 2, 3]),
-                """!partial
+            PartialList([1, 2, 3]),
+            """!partial
 - 1
 - 2
 - 3
 """,
         ),
         (
-                None,
-                """null
+            None,
+            """null
 ...
 """,
         ),
         (
-                HTTPStatus.OK,
-                """200
+            HTTPStatus.OK,
+            """200
 ...
 """,
         ),

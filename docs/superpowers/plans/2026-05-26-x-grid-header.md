@@ -63,9 +63,7 @@ async def test_x_grid_header_with_attempt_suffix() -> None:
     s = Suite(name="test_suite")
     t = HttpTestBase(name="my_test", endpoint="/", method="GET")
 
-    params = await t.build_request_args(
-        s, AsyncExitStack(), {"x_grid_id": "test_suite/0/my_test", "x_grid_attempt": 2}
-    )
+    params = await t.build_request_args(s, AsyncExitStack(), {"x_grid_id": "test_suite/0/my_test", "x_grid_attempt": 2})
 
     assert ("x-grid", "test_suite/0/my_test/2") in params["headers"]
 

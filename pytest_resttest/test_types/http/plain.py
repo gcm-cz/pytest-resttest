@@ -39,11 +39,9 @@ class HttpTestPlainBody(HttpTestBase):
     async def _resolve_body(self, context: dict[str, Any]) -> bytes | str | None:
         if isinstance(self.body, str):
             return await evaluate_jinja(self.body, context)
-        if isinstance(self.body, bytes):
-            return self.body
         if isinstance(self.body, UploadRawPath):
             return self.body.content
-        return None
+        return self.body  # bytes | None
 
     @override
     async def build_request_args(self, suite: Suite, exit_stack: AsyncExitStack, context: dict[str, Any]) -> dict[str, Any]:

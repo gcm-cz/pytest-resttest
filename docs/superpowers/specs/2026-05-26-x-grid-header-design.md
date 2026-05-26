@@ -80,7 +80,7 @@ No new files. No new models. No public API changes. No new dependencies.
 X-Grid is injected as a new first source:
 ```python
 [
-    (["x_grid"], {"x-grid": x_grid_value}),   # NEW — injected first
+    (["x_grid"], {"x-grid": x_grid_value}),  # NEW — injected first
     (["defaults", "headers"], suite.defaults.headers or []),
     (["headers"], self.headers or []),
 ]

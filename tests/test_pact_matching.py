@@ -1,4 +1,3 @@
-
 import math
 
 from pytest_resttest.test_types.pact.matching import (
@@ -83,11 +82,7 @@ def test_normalize_rules_v2_header() -> None:
 
 
 def test_normalize_rules_v3_passthrough() -> None:
-    v3 = {
-        "body": {
-            "$.id": {"matchers": [{"match": "integer"}]}
-        }
-    }
+    v3 = {"body": {"$.id": {"matchers": [{"match": "integer"}]}}}
     normalized = normalize_rules(v3)
     assert normalized == v3
 
@@ -356,13 +351,7 @@ def test_apply_body_wildcard_v3_fail() -> None:
 
 
 def test_apply_each_value() -> None:
-    rules = {
-        "body": {
-            "$.tags": {
-                "matchers": [{"match": "eachValue", "rules": [{"match": "type"}]}]
-            }
-        }
-    }
+    rules = {"body": {"$.tags": {"matchers": [{"match": "eachValue", "rules": [{"match": "type"}]}]}}}
     errors = apply_matching_rules("body", {"tags": ["a"]}, {"tags": ["b", "c"]}, rules)
     assert errors == []
 
@@ -371,12 +360,9 @@ def test_apply_array_contains() -> None:
     rules = {
         "body": {
             "$": {
-                "matchers": [{
-                    "match": "arrayContains",
-                    "variants": [
-                        {"index": 0, "rules": {"$": {"matchers": [{"match": "type"}]}}}
-                    ]
-                }]
+                "matchers": [
+                    {"match": "arrayContains", "variants": [{"index": 0, "rules": {"$": {"matchers": [{"match": "type"}]}}}]}
+                ]
             }
         }
     }

@@ -404,11 +404,7 @@ def test_normalize_rules_v2_header() -> None:
 
 
 def test_normalize_rules_v3_passthrough() -> None:
-    v3 = {
-        "body": {
-            "$.id": {"matchers": [{"match": "integer"}]}
-        }
-    }
+    v3 = {"body": {"$.id": {"matchers": [{"match": "integer"}]}}}
     normalized = normalize_rules(v3)
     assert normalized == v3
 ```
@@ -444,7 +440,7 @@ def parse_path(path: str) -> list[str | int]:
     tokens: list[str | int] = []
     # Strip leading $
     remainder = path[1:]
-    for part in re.findall(r'\.([^\.\[]+)|\[(\d+|\*)\]', remainder):
+    for part in re.findall(r"\.([^\.\[]+)|\[(\d+|\*)\]", remainder):
         field, index = part
         if field:
             tokens.append(field)
@@ -517,7 +513,7 @@ def normalize_rules(rules: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, dict[str, Any]] = {}
     for path, rule in rules.items():
         # path starts with "$.body.", "$.header.", "$.query." or "$.path"
-        match = re.match(r'^\$\.(body|header|query|path|status)(.*)', path)
+        match = re.match(r"^\$\.(body|header|query|path|status)(.*)", path)
         if not match:
             continue
         section = match.group(1)
@@ -568,6 +564,7 @@ from pytest_resttest.test_types.pact.matching import apply_single_matcher
 def test_matcher_equality_pass() -> None:
     assert apply_single_matcher({"match": "equality"}, "foo", "foo") is None
 
+
 def test_matcher_equality_fail() -> None:
     assert apply_single_matcher({"match": "equality"}, "foo", "bar") is not None
 
@@ -576,11 +573,14 @@ def test_matcher_equality_fail() -> None:
 def test_matcher_type_pass_str() -> None:
     assert apply_single_matcher({"match": "type"}, "expected", "actual") is None
 
+
 def test_matcher_type_pass_int() -> None:
     assert apply_single_matcher({"match": "type"}, 1, 42) is None
 
+
 def test_matcher_type_fail() -> None:
     assert apply_single_matcher({"match": "type"}, "string", 42) is not None
+
 
 def test_matcher_type_bool_not_int() -> None:
     # bool is subclass of int in Python; must still differ
@@ -591,6 +591,7 @@ def test_matcher_type_bool_not_int() -> None:
 def test_matcher_regex_pass() -> None:
     assert apply_single_matcher({"match": "regex", "regex": r"\d+"}, "123", "456") is None
 
+
 def test_matcher_regex_fail() -> None:
     assert apply_single_matcher({"match": "regex", "regex": r"\d+"}, "123", "abc") is not None
 
@@ -598,6 +599,7 @@ def test_matcher_regex_fail() -> None:
 # --- include ---
 def test_matcher_include_pass() -> None:
     assert apply_single_matcher({"match": "include"}, "foo", "foobar") is None
+
 
 def test_matcher_include_fail() -> None:
     assert apply_single_matcher({"match": "include"}, "baz", "foobar") is not None
@@ -607,8 +609,10 @@ def test_matcher_include_fail() -> None:
 def test_matcher_integer_pass() -> None:
     assert apply_single_matcher({"match": "integer"}, None, 42) is None
 
+
 def test_matcher_integer_fail_float() -> None:
     assert apply_single_matcher({"match": "integer"}, None, 42.0) is not None
+
 
 def test_matcher_integer_fail_bool() -> None:
     assert apply_single_matcher({"match": "integer"}, None, True) is not None
@@ -618,6 +622,7 @@ def test_matcher_integer_fail_bool() -> None:
 def test_matcher_decimal_pass() -> None:
     assert apply_single_matcher({"match": "decimal"}, None, 3.14) is None
 
+
 def test_matcher_decimal_fail() -> None:
     assert apply_single_matcher({"match": "decimal"}, None, 3) is not None
 
@@ -626,8 +631,10 @@ def test_matcher_decimal_fail() -> None:
 def test_matcher_number_pass_int() -> None:
     assert apply_single_matcher({"match": "number"}, None, 42) is None
 
+
 def test_matcher_number_pass_float() -> None:
     assert apply_single_matcher({"match": "number"}, None, 3.14) is None
+
 
 def test_matcher_number_fail_bool() -> None:
     assert apply_single_matcher({"match": "number"}, None, True) is not None
@@ -637,6 +644,7 @@ def test_matcher_number_fail_bool() -> None:
 def test_matcher_null_pass() -> None:
     assert apply_single_matcher({"match": "null"}, None, None) is None
 
+
 def test_matcher_null_fail() -> None:
     assert apply_single_matcher({"match": "null"}, None, 0) is not None
 
@@ -644,6 +652,7 @@ def test_matcher_null_fail() -> None:
 # --- boolean ---
 def test_matcher_boolean_pass() -> None:
     assert apply_single_matcher({"match": "boolean"}, None, True) is None
+
 
 def test_matcher_boolean_fail() -> None:
     assert apply_single_matcher({"match": "boolean"}, None, 1) is not None
@@ -653,6 +662,7 @@ def test_matcher_boolean_fail() -> None:
 def test_matcher_not_empty_pass() -> None:
     assert apply_single_matcher({"match": "notEmpty"}, None, "hello") is None
     assert apply_single_matcher({"match": "notEmpty"}, None, [1]) is None
+
 
 def test_matcher_not_empty_fail() -> None:
     assert apply_single_matcher({"match": "notEmpty"}, None, "") is not None
@@ -666,6 +676,7 @@ def test_matcher_present_pass() -> None:
     assert apply_single_matcher({"match": "present"}, None, "anything") is None
     assert apply_single_matcher({"match": "present"}, None, 0) is None
 
+
 def test_matcher_present_fail() -> None:
     assert apply_single_matcher({"match": "present"}, None, None) is not None
 
@@ -674,20 +685,26 @@ def test_matcher_present_fail() -> None:
 def test_matcher_min_pass() -> None:
     assert apply_single_matcher({"match": "min", "min": 2}, None, [1, 2, 3]) is None
 
+
 def test_matcher_min_fail() -> None:
     assert apply_single_matcher({"match": "min", "min": 5}, None, [1, 2]) is not None
+
 
 def test_matcher_max_pass() -> None:
     assert apply_single_matcher({"match": "max", "max": 5}, None, [1, 2]) is None
 
+
 def test_matcher_max_fail() -> None:
     assert apply_single_matcher({"match": "max", "max": 2}, None, [1, 2, 3]) is not None
+
 
 def test_matcher_minmax_pass() -> None:
     assert apply_single_matcher({"match": "minmax", "min": 1, "max": 3}, None, [1, 2]) is None
 
+
 def test_matcher_minmax_fail_low() -> None:
     assert apply_single_matcher({"match": "minmax", "min": 3, "max": 5}, None, [1]) is not None
+
 
 def test_matcher_minmax_fail_high() -> None:
     assert apply_single_matcher({"match": "minmax", "min": 1, "max": 2}, None, [1, 2, 3]) is not None
@@ -697,11 +714,14 @@ def test_matcher_minmax_fail_high() -> None:
 def test_matcher_timestamp_pass() -> None:
     assert apply_single_matcher({"match": "timestamp", "format": "yyyy-MM-dd'T'HH:mm:ss"}, None, "2024-01-15T10:30:00") is None
 
+
 def test_matcher_timestamp_fail() -> None:
     assert apply_single_matcher({"match": "timestamp", "format": "yyyy-MM-dd'T'HH:mm:ss"}, None, "not-a-date") is not None
 
+
 def test_matcher_date_pass() -> None:
     assert apply_single_matcher({"match": "date", "format": "yyyy-MM-dd"}, None, "2024-01-15") is None
+
 
 def test_matcher_time_pass() -> None:
     assert apply_single_matcher({"match": "time", "format": "HH:mm:ss"}, None, "10:30:00") is None
@@ -711,6 +731,7 @@ def test_matcher_time_pass() -> None:
 def test_matcher_semver_pass() -> None:
     assert apply_single_matcher({"match": "semver"}, None, "1.2.3") is None
     assert apply_single_matcher({"match": "semver"}, None, "1.2.3-alpha.1") is None
+
 
 def test_matcher_semver_fail() -> None:
     assert apply_single_matcher({"match": "semver"}, None, "1.2") is not None
@@ -722,6 +743,7 @@ def test_matcher_status_code_success() -> None:
     assert apply_single_matcher({"match": "statusCode", "status": "success"}, None, 200) is None
     assert apply_single_matcher({"match": "statusCode", "status": "success"}, None, 204) is None
     assert apply_single_matcher({"match": "statusCode", "status": "success"}, None, 400) is not None
+
 
 def test_matcher_status_code_client_error() -> None:
     assert apply_single_matcher({"match": "statusCode", "status": "clientError"}, None, 404) is None
@@ -754,22 +776,23 @@ _STATUS_CODE_RANGES: dict[str, tuple[int, int]] = {
 }
 
 _SEMVER_RE = _re.compile(
-    r'^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)'
-    r'(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?'
-    r'(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$'
+    r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
+    r"(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?"
+    r"(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$"
 )
 
 
 def _pact_format_to_strptime(fmt: str) -> str:
     """Convert Java-style date format to Python strptime format."""
     return (
-        fmt.replace("yyyy", "%Y")
-           .replace("MM", "%m")
-           .replace("dd", "%d")
-           .replace("HH", "%H")
-           .replace("mm", "%M")
-           .replace("ss", "%S")
-           .replace("'T'", "T")
+        fmt
+        .replace("yyyy", "%Y")
+        .replace("MM", "%m")
+        .replace("dd", "%d")
+        .replace("HH", "%H")
+        .replace("mm", "%M")
+        .replace("ss", "%S")
+        .replace("'T'", "T")
     )
 
 
@@ -792,6 +815,7 @@ def apply_single_matcher(matcher: dict[str, Any], expected: Any, actual: Any) ->
             # bool is a subclass of int in Python; treat them as distinct types
             def _type(v: Any) -> type:
                 return bool if isinstance(v, bool) else type(v)
+
             if _type(actual) != _type(expected):
                 return f"expected type {_type(expected).__name__!r}, got {_type(actual).__name__!r}"
 
@@ -984,13 +1008,7 @@ def test_apply_body_wildcard_v3_fail() -> None:
 
 
 def test_apply_each_value() -> None:
-    rules = {
-        "body": {
-            "$.tags": {
-                "matchers": [{"match": "eachValue", "rules": [{"match": "type"}]}]
-            }
-        }
-    }
+    rules = {"body": {"$.tags": {"matchers": [{"match": "eachValue", "rules": [{"match": "type"}]}]}}}
     errors = apply_matching_rules("body", {"tags": ["a"]}, {"tags": ["b", "c"]}, rules)
     assert errors == []
 
@@ -999,12 +1017,9 @@ def test_apply_array_contains() -> None:
     rules = {
         "body": {
             "$": {
-                "matchers": [{
-                    "match": "arrayContains",
-                    "variants": [
-                        {"index": 0, "rules": {"$": {"matchers": [{"match": "type"}]}}}
-                    ]
-                }]
+                "matchers": [
+                    {"match": "arrayContains", "variants": [{"index": 0, "rules": {"$": {"matchers": [{"match": "type"}]}}}]}
+                ]
             }
         }
     }
@@ -1035,9 +1050,7 @@ Expected: `ImportError: cannot import name 'apply_matching_rules'`
 Append to `pytest_resttest/test_types/pact/matching.py`:
 
 ```python
-def _find_rule_matchers(
-    section_rules: dict[str, Any], path: str
-) -> list[dict[str, Any]] | None:
+def _find_rule_matchers(section_rules: dict[str, Any], path: str) -> list[dict[str, Any]] | None:
     """
     Find matchers for a given absolute path within a section's rules dict.
 
@@ -1049,7 +1062,7 @@ def _find_rule_matchers(
         return rule.get("matchers", [rule])
 
     # Try wildcard: $.items[0].name -> $.items[*].name
-    wildcard = _re.sub(r'\[\d+\]', '[*]', path)
+    wildcard = _re.sub(r"\[\d+\]", "[*]", path)
     if wildcard != path and wildcard in section_rules:
         rule = section_rules[wildcard]
         return rule.get("matchers", [rule])
@@ -1086,7 +1099,9 @@ def _compare(
                 elif isinstance(actual, dict):
                     for key, val in actual.items():
                         for sub in sub_rules_list:
-                            err = apply_single_matcher(sub, list(expected.values())[0] if isinstance(expected, dict) else expected, val)
+                            err = apply_single_matcher(
+                                sub, list(expected.values())[0] if isinstance(expected, dict) else expected, val
+                            )
                             if err:
                                 errors.append(f"{path}.{key}: {err}")
                 continue
@@ -1097,7 +1112,9 @@ def _compare(
                 if isinstance(actual, dict):
                     for key, val in actual.items():
                         for sub in sub_rules_list:
-                            err = apply_single_matcher(sub, list(expected.values())[0] if isinstance(expected, dict) else expected, val)
+                            err = apply_single_matcher(
+                                sub, list(expected.values())[0] if isinstance(expected, dict) else expected, val
+                            )
                             if err:
                                 errors.append(f"{path}.{key}: {err}")
                 continue
@@ -1119,7 +1136,9 @@ def _compare(
                         variant_rules = variant.get("rules", {})
                         # At least one element must match
                         found = any(
-                            not _compare(expected[0] if isinstance(expected, list) else expected, item, variant_rules, "$", partial=True)
+                            not _compare(
+                                expected[0] if isinstance(expected, list) else expected, item, variant_rules, "$", partial=True
+                            )
                             for item in actual
                         )
                         if not found:
@@ -1386,7 +1405,7 @@ async def test_interaction_headers_merge_order() -> None:
     assert headers["x-suite"] == "suite-val"
     assert headers["x-interaction"] == "int-val"
     assert headers["x-override"] == "override-val"
-    assert headers["x-shared"] == "override"   # override wins
+    assert headers["x-shared"] == "override"  # override wins
 
 
 @pytest.mark.asyncio
@@ -1432,6 +1451,7 @@ async def test_interaction_json_body() -> None:
 
     params = await test.build_request_args(suite, AsyncExitStack(), {})
     import orjson
+
     assert orjson.loads(params["content"]) == {"username": "alice"}
 
 
@@ -1537,11 +1557,7 @@ class PactInteractionTest(HttpTestBase):
             if isinstance(interaction_q, str):
                 interaction_q = parse_qs(interaction_q, keep_blank_values=True)
             # Flatten dict[str, list[str]] to list[tuple[str,str]]
-            interaction_pairs = [
-                (key, val)
-                for key, vals in interaction_q.items()
-                for val in vals
-            ]
+            interaction_pairs = [(key, val) for key, vals in interaction_q.items() for val in vals]
             existing = params.get("params", [])
             # Override semantics: existing (includes self.query override) takes priority.
             # Build merged dict: interaction first, then override on top.
@@ -1554,15 +1570,11 @@ class PactInteractionTest(HttpTestBase):
 
         # Rebuild headers: suite defaults < interaction headers < override (self.headers).
         try:
-            suite_hdrs = await self._process_headers(
-                [(["defaults", "headers"], suite.defaults.headers or [])], context
-            )
+            suite_hdrs = await self._process_headers([(["defaults", "headers"], suite.defaults.headers or [])], context)
             interaction_hdrs = await self._process_headers(
                 [(["interaction", "headers"], self.interaction.request.headers or {})], context
             )
-            override_hdrs = await self._process_headers(
-                [(["headers"], self.headers or [])], context
-            )
+            override_hdrs = await self._process_headers([(["headers"], self.headers or [])], context)
 
             merged_h: dict[str, str] = {}
             for name, val in suite_hdrs:
@@ -1641,6 +1653,7 @@ def _make_mock_response(status: int, body: object, headers: dict | None = None) 
     resp.status_code = status
     resp.headers = headers or {"content-type": "application/json"}
     import orjson
+
     resp.content = orjson.dumps(body)
     resp.text = orjson.dumps(body).decode()
     return resp
@@ -1657,8 +1670,11 @@ async def test_response_evaluation_pass() -> None:
     interaction.response.body = {"id": 1, "name": "Alice"}
 
     test = PactInteractionTest(
-        name="t", method="GET", endpoint="/",
-        interaction=interaction, contract_source="test.json",
+        name="t",
+        method="GET",
+        endpoint="/",
+        interaction=interaction,
+        contract_source="test.json",
     )
 
     resp = _make_mock_response(200, {"id": 999, "name": "Bob"})
@@ -1677,8 +1693,11 @@ async def test_response_evaluation_with_type_rule_pass() -> None:
     interaction.response.matchingRules = {"$.body.id": {"match": "type"}}
 
     test = PactInteractionTest(
-        name="t", method="GET", endpoint="/",
-        interaction=interaction, contract_source="test.json",
+        name="t",
+        method="GET",
+        endpoint="/",
+        interaction=interaction,
+        contract_source="test.json",
     )
 
     # Different int value — type matcher passes
@@ -1695,8 +1714,11 @@ async def test_response_evaluation_wrong_status() -> None:
     interaction.response.body = None
 
     test = PactInteractionTest(
-        name="t", method="GET", endpoint="/",
-        interaction=interaction, contract_source="test.json",
+        name="t",
+        method="GET",
+        endpoint="/",
+        interaction=interaction,
+        contract_source="test.json",
     )
 
     resp = _make_mock_response(404, None)
@@ -1716,123 +1738,118 @@ Expected: `AttributeError` — `evaluate_http_response` not yet overridden on `P
 Append inside the `PactInteractionTest` class in `contract.py`:
 
 ```python
-    @override
-    async def evaluate_http_response(self, resp: Response, context: dict[str, Any]) -> None:
-        """Verify the response against the Pact interaction using Pact matching rules."""
-        errors: list[str] = []
+@override
+async def evaluate_http_response(self, resp: Response, context: dict[str, Any]) -> None:
+    """Verify the response against the Pact interaction using Pact matching rules."""
+    errors: list[str] = []
 
-        # Status check (exact match)
-        if resp.status_code != self.interaction.response.status:
-            errors.append(
-                f"Status: expected {self.interaction.response.status}, got {resp.status_code}"
+    # Status check (exact match)
+    if resp.status_code != self.interaction.response.status:
+        errors.append(f"Status: expected {self.interaction.response.status}, got {resp.status_code}")
+
+    # Parse response body
+    actual_body: Any = resp.content
+    ct = resp.headers.get("content-type", "")
+    if ct.startswith("application/json"):
+        actual_body = orjson.loads(resp.content) if resp.content else None
+    elif ct.startswith("text/"):
+        actual_body = resp.text
+
+    # Body check
+    if self.interaction.response.body is not None:
+        body_errors = apply_matching_rules(
+            "body",
+            self.interaction.response.body,
+            actual_body,
+            self.interaction.response.matchingRules,
+            partial=self.partial,
+        )
+        errors.extend(body_errors)
+
+    # Header check (partial — only headers in contract are checked)
+    if self.interaction.response.headers:
+        actual_headers = {k.lower(): v for k, v in resp.headers.items()}
+        expected_headers = {k.lower(): v for k, v in self.interaction.response.headers.items()}
+        header_errors = apply_matching_rules(
+            "header",
+            expected_headers,
+            actual_headers,
+            self.interaction.response.matchingRules,
+            partial=True,
+        )
+        errors.extend(header_errors)
+
+    if errors:
+        request_info = context.get("request", {})
+        raise RestAssertionError(
+            f"Pact interaction failed [{self.contract_source}]: {self.interaction.description}\n"
+            + "\n".join(errors)
+            + f"\n\nRequest: {request_info}"
+        )
+
+
+async def _do_state_setup(
+    self,
+    suite: Suite,
+    exit_stack: AsyncExitStack,
+    context: dict[str, Any],
+    *,
+    action: str = "setup",
+) -> None:
+    """POST provider states to the state setup endpoint."""
+    if self.state_setup is None:
+        return
+
+    states = self.interaction.get_provider_states()
+    if not states:
+        return
+
+    target = self.state_setup.target or self.target or suite.defaults.target
+    client = await self.client(target, exit_stack, context)
+
+    for state in states:
+        payload: dict[str, Any] = {"state": state.name, "params": state.params}
+        if action == "teardown":
+            payload["action"] = "teardown"
+
+        try:
+            resp = await client.post(
+                self.state_setup.endpoint,
+                content=orjson.dumps(payload),
+                headers={"content-type": "application/json"},
             )
-
-        # Parse response body
-        actual_body: Any = resp.content
-        ct = resp.headers.get("content-type", "")
-        if ct.startswith("application/json"):
-            actual_body = orjson.loads(resp.content) if resp.content else None
-        elif ct.startswith("text/"):
-            actual_body = resp.text
-
-        # Body check
-        if self.interaction.response.body is not None:
-            body_errors = apply_matching_rules(
-                "body",
-                self.interaction.response.body,
-                actual_body,
-                self.interaction.response.matchingRules,
-                partial=self.partial,
-            )
-            errors.extend(body_errors)
-
-        # Header check (partial — only headers in contract are checked)
-        if self.interaction.response.headers:
-            actual_headers = {k.lower(): v for k, v in resp.headers.items()}
-            expected_headers = {k.lower(): v for k, v in self.interaction.response.headers.items()}
-            header_errors = apply_matching_rules(
-                "header",
-                expected_headers,
-                actual_headers,
-                self.interaction.response.matchingRules,
-                partial=True,
-            )
-            errors.extend(header_errors)
-
-        if errors:
-            request_info = context.get("request", {})
-            raise RestAssertionError(
-                f"Pact interaction failed [{self.contract_source}]: {self.interaction.description}\n"
-                + "\n".join(errors)
-                + f"\n\nRequest: {request_info}"
-            )
-
-    async def _do_state_setup(
-        self,
-        suite: Suite,
-        exit_stack: AsyncExitStack,
-        context: dict[str, Any],
-        *,
-        action: str = "setup",
-    ) -> None:
-        """POST provider states to the state setup endpoint."""
-        if self.state_setup is None:
-            return
-
-        states = self.interaction.get_provider_states()
-        if not states:
-            return
-
-        target = self.state_setup.target or self.target or suite.defaults.target
-        client = await self.client(target, exit_stack, context)
-
-        for state in states:
-            payload: dict[str, Any] = {"state": state.name, "params": state.params}
-            if action == "teardown":
-                payload["action"] = "teardown"
-
-            try:
-                resp = await client.post(
-                    self.state_setup.endpoint,
-                    content=orjson.dumps(payload),
-                    headers={"content-type": "application/json"},
-                )
-                if action == "setup" and resp.status_code >= 300:
-                    raise RestAssertionError(
-                        f"Provider state setup failed for state '{state.name}': "
-                        f"status {resp.status_code}"
-                    )
-                if action == "teardown" and resp.status_code >= 300:
-                    warnings.warn(
-                        f"Provider state teardown returned {resp.status_code} for state '{state.name}'",
-                        stacklevel=2,
-                    )
-            except RestAssertionError:
-                raise
-            except Exception as exc:  # noqa: BLE001
-                if action == "setup":
-                    raise RestAssertionError(
-                        f"Provider state setup error for state '{state.name}': {exc}"
-                    ) from exc
+            if action == "setup" and resp.status_code >= 300:
+                raise RestAssertionError(f"Provider state setup failed for state '{state.name}': status {resp.status_code}")
+            if action == "teardown" and resp.status_code >= 300:
                 warnings.warn(
-                    f"Provider state teardown error for state '{state.name}': {exc}",
+                    f"Provider state teardown returned {resp.status_code} for state '{state.name}'",
                     stacklevel=2,
                 )
+        except RestAssertionError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            if action == "setup":
+                raise RestAssertionError(f"Provider state setup error for state '{state.name}': {exc}") from exc
+            warnings.warn(
+                f"Provider state teardown error for state '{state.name}': {exc}",
+                stacklevel=2,
+            )
 
-    @override
-    async def __call__(self, suite: Suite, exit_stack: AsyncExitStack, context: dict[str, Any]) -> None:
-        """Execute the Pact interaction: setup state, make request, verify response, teardown state."""
-        await self._do_state_setup(suite, exit_stack, context, action="setup")
 
-        session = await self.client(self.target or suite.defaults.target, exit_stack, context)
-        request_args = await self.build_request_args(suite, exit_stack, context)
+@override
+async def __call__(self, suite: Suite, exit_stack: AsyncExitStack, context: dict[str, Any]) -> None:
+    """Execute the Pact interaction: setup state, make request, verify response, teardown state."""
+    await self._do_state_setup(suite, exit_stack, context, action="setup")
 
-        resp = await session.request(**request_args)
-        try:
-            await self.evaluate_http_response(resp, {**context, "request": request_args})
-        finally:
-            session.cookies.clear()
-            await self._do_state_setup(suite, exit_stack, context, action="teardown")
+    session = await self.client(self.target or suite.defaults.target, exit_stack, context)
+    request_args = await self.build_request_args(suite, exit_stack, context)
+
+    resp = await session.request(**request_args)
+    try:
+        await self.evaluate_http_response(resp, {**context, "request": request_args})
+    finally:
+        session.cookies.clear()
+        await self._do_state_setup(suite, exit_stack, context, action="teardown")
 ```
 
 - [ ] **Step 7.4: Run all contract tests to confirm they pass**
@@ -1878,9 +1895,7 @@ PACTS_DIR = Path(__file__).parent / "pacts"
 def test_expand_v2_contract_yields_one_item(tmp_path: Path) -> None:
     # Copy v2 fixture into tmp_path
     (tmp_path / "pacts").mkdir()
-    (tmp_path / "pacts" / "v2.json").write_text(
-        (PACTS_DIR / "v2_sample.json").read_text()
-    )
+    (tmp_path / "pacts" / "v2.json").write_text((PACTS_DIR / "v2_sample.json").read_text())
 
     test = PactContractsTest(
         name="Verify Contracts",
@@ -1901,9 +1916,7 @@ def test_expand_v2_contract_yields_one_item(tmp_path: Path) -> None:
 def test_expand_glob_pattern(tmp_path: Path) -> None:
     (tmp_path / "pacts").mkdir()
     for name in ("a.json", "b.json"):
-        (tmp_path / "pacts" / name).write_text(
-            (PACTS_DIR / "v2_sample.json").read_text()
-        )
+        (tmp_path / "pacts" / name).write_text((PACTS_DIR / "v2_sample.json").read_text())
 
     test = PactContractsTest(
         name="Verify Contracts",
@@ -1916,9 +1929,7 @@ def test_expand_glob_pattern(tmp_path: Path) -> None:
 
 def test_expand_passes_overrides_to_interactions(tmp_path: Path) -> None:
     (tmp_path / "pacts").mkdir()
-    (tmp_path / "pacts" / "v2.json").write_text(
-        (PACTS_DIR / "v2_sample.json").read_text()
-    )
+    (tmp_path / "pacts" / "v2.json").write_text((PACTS_DIR / "v2_sample.json").read_text())
 
     test = PactContractsTest(
         name="Verify",
@@ -1947,14 +1958,17 @@ def test_expand_empty_glob_returns_empty_list(tmp_path: Path) -> None:
 def test_expand_with_interaction_query_in_endpoint(tmp_path: Path) -> None:
     """Interaction query params are encoded into the endpoint URL."""
     import json as _json
+
     contract = {
         "consumer": {"name": "C"},
         "provider": {"name": "P"},
-        "interactions": [{
-            "description": "search",
-            "request": {"method": "GET", "path": "/search", "query": {"q": ["test"], "page": ["1"]}},
-            "response": {"status": 200},
-        }],
+        "interactions": [
+            {
+                "description": "search",
+                "request": {"method": "GET", "path": "/search", "query": {"q": ["test"], "page": ["1"]}},
+                "response": {"status": 200},
+            }
+        ],
         "metadata": {"pactSpecification": {"version": "2.0.0"}},
     }
     (tmp_path / "c.json").write_text(_json.dumps(contract))
@@ -2048,9 +2062,7 @@ class PactContractsTest(BaseTest):
 
     @override
     async def __call__(self, suite: Suite, exit_stack: AsyncExitStack, context: dict[str, Any]) -> None:
-        raise RuntimeError(
-            "PactContractsTest cannot be called directly — it must be expanded via expand() first."
-        )
+        raise RuntimeError("PactContractsTest cannot be called directly — it must be expanded via expand() first.")
 
 
 def _load_contract(path: Path) -> PactContract:
@@ -2166,6 +2178,7 @@ End-to-end test using a FastAPI ASGI app as target. Tests:
 End-to-end integration test for Pact contract verification.
 Uses a FastAPI ASGI app as the test target.
 """
+
 from __future__ import annotations
 
 import json
@@ -2202,6 +2215,7 @@ def _make_app() -> FastAPI:
 async def test_pact_e2e_asgi_app(tmp_path: Path) -> None:
     """Pact interactions run against an ASGI app and pass with matching rules."""
     import shutil
+
     shutil.copy(PACTS_DIR / "e2e_contract.json", tmp_path / "e2e_contract.json")
 
     app = _make_app()
@@ -2237,6 +2251,7 @@ async def test_pact_e2e_state_setup_called(tmp_path: Path) -> None:
     from unittest.mock import AsyncMock, MagicMock
 
     import shutil
+
     shutil.copy(PACTS_DIR / "e2e_contract.json", tmp_path / "e2e_contract.json")
 
     pact_test = PactContractsTest(

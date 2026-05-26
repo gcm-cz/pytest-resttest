@@ -1,9 +1,11 @@
 """End-to-end integration test for Pact contract verification using FastAPI ASGI app."""
+
 from __future__ import annotations
 
 import shutil
 from contextlib import AsyncExitStack
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi import FastAPI
@@ -11,8 +13,9 @@ from fastapi.responses import JSONResponse
 
 from pytest_resttest import Suite, SuiteDefaults
 from pytest_resttest.lib.stored_result import StoredResult
-from pytest_resttest.test_types.pact.contract import PactContractsTest
-from pytest_resttest.test_types.pact.models import PactContractsParams
+from pytest_resttest.models.http_types import ASGITarget
+from pytest_resttest.test_types.pact.contract import PactContractsTest, PactInteractionTest
+from pytest_resttest.test_types.pact.models import PactContractsParams, PactStateSetup
 
 PACTS_DIR = Path(__file__).parent / "pacts"
 
@@ -25,7 +28,7 @@ async def get_user(user_id: int) -> JSONResponse:
 
 
 @app.post("/users")
-async def create_user(body: dict) -> JSONResponse:
+async def create_user(body: dict[str, Any]) -> JSONResponse:
     return JSONResponse({"id": 42, "name": body.get("name", "")}, status_code=201)
 
 
@@ -36,7 +39,7 @@ async def test_pact_e2e_asgi_app(tmp_path: Path) -> None:
 
     suite = Suite(
         name="pact e2e",
-        defaults=SuiteDefaults(target={"app": "tests.test_pact_e2e:app"}),
+        defaults=SuiteDefaults(target=ASGITarget(app="tests.test_pact_e2e:app")),
     )
 
     pact_test = PactContractsTest(
@@ -64,12 +67,13 @@ def test_pact_e2e_state_setup_config(tmp_path: Path) -> None:
         name="Verify",
         pact_contracts=PactContractsParams(
             contracts="*.json",
-            state_setup={"endpoint": "/_pact/setup"},
+            state_setup=PactStateSetup(endpoint="/_pact/setup"),
         ),
     )
 
     expanded = pact_test.expand(tmp_path)
     first = expanded[0]  # "get user" — has providerState
+    assert isinstance(first, PactInteractionTest)
 
     assert first.state_setup is not None
     assert first.state_setup.endpoint == "/_pact/setup"

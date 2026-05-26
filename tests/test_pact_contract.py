@@ -1,4 +1,5 @@
 from contextlib import AsyncExitStack
+from typing import Any
 from unittest.mock import MagicMock
 
 import orjson
@@ -16,8 +17,8 @@ from pytest_resttest.test_types.pact.models import (
 def _make_interaction(
     method: str = "GET",
     path: str = "/users/1",
-    headers: dict | None = None,
-    query: dict | None = None,
+    headers: dict[str, Any] | None = None,
+    query: dict[str, Any] | None = None,
     body: object = None,
 ) -> PactInteraction:
     return PactInteraction(
@@ -27,7 +28,7 @@ def _make_interaction(
     )
 
 
-def _make_mock_response(status: int, body: object, headers: dict | None = None) -> MagicMock:
+def _make_mock_response(status: int, body: object, headers: dict[str, Any] | None = None) -> MagicMock:
     resp = MagicMock()
     resp.status_code = status
     resp.headers = headers or {"content-type": "application/json"}
@@ -140,8 +141,11 @@ async def test_response_evaluation_equality_fail() -> None:
     interaction.response.body = {"id": 1, "name": "Alice"}
 
     test = PactInteractionTest(
-        name="t", method="GET", endpoint="/",
-        interaction=interaction, contract_source="test.json",
+        name="t",
+        method="GET",
+        endpoint="/",
+        interaction=interaction,
+        contract_source="test.json",
     )
 
     resp = _make_mock_response(200, {"id": 999, "name": "Bob"})
@@ -160,8 +164,11 @@ async def test_response_evaluation_with_type_rule_pass() -> None:
     interaction.response.matchingRules = {"$.body.id": {"match": "type"}}
 
     test = PactInteractionTest(
-        name="t", method="GET", endpoint="/",
-        interaction=interaction, contract_source="test.json",
+        name="t",
+        method="GET",
+        endpoint="/",
+        interaction=interaction,
+        contract_source="test.json",
     )
 
     resp = _make_mock_response(200, {"id": 999})
@@ -178,8 +185,11 @@ async def test_response_evaluation_wrong_status() -> None:
     interaction.response.body = None
 
     test = PactInteractionTest(
-        name="t", method="GET", endpoint="/",
-        interaction=interaction, contract_source="test.json",
+        name="t",
+        method="GET",
+        endpoint="/",
+        interaction=interaction,
+        contract_source="test.json",
     )
 
     resp = _make_mock_response(404, None)

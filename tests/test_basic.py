@@ -11,20 +11,20 @@ from pytest_resttest.jinja import evaluate_jinja
 @pytest.mark.parametrize(
     ("input_value", "expected_result", "stored_results"),
     (
-            ("test string", "test string", {}),
-            ("something {{ 123 }}", "something 123", {}),
-            ("1", "1", {}),
-            ('"1"', '"1"', {}),
-            ('"{"x": "123"}"', '"{"x": "123"}"', {}),
-            ("{{ 'jinja' }}", "jinja", {}),
-            ("{{ '1' }}", "1", {}),
-            ("{{ 123 }}", 123, {}),
-            (
-                    "{{ ('311' + '%07d' % storedResult.orderId) | int }}",
-                    3110001234,
-                    {"orderId": 1234},
-            ),
-            ("{% set test = 1 %}{{ test }}", 1, {}),
+        ("test string", "test string", {}),
+        ("something {{ 123 }}", "something 123", {}),
+        ("1", "1", {}),
+        ('"1"', '"1"', {}),
+        ('"{"x": "123"}"', '"{"x": "123"}"', {}),
+        ("{{ 'jinja' }}", "jinja", {}),
+        ("{{ '1' }}", "1", {}),
+        ("{{ 123 }}", 123, {}),
+        (
+            "{{ ('311' + '%07d' % storedResult.orderId) | int }}",
+            3110001234,
+            {"orderId": 1234},
+        ),
+        ("{% set test = 1 %}{{ test }}", 1, {}),
     ),
 )
 @pytest.mark.asyncio

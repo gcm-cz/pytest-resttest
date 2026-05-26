@@ -303,6 +303,15 @@ class HttpTestBase(BaseTest):
 
         return await self._process_complex(cookies, context, evaluate_templates=evaluate_templates)
 
+    @staticmethod
+    def _x_grid_header_sources(context: dict[str, Any]) -> list[tuple[list[str | int], Any]]:
+        x_grid_id = context.get("x_grid_id")
+        if x_grid_id is None:
+            return []
+        attempt = context.get("x_grid_attempt")
+        x_grid_value = f"{x_grid_id}/{attempt}" if attempt is not None else str(x_grid_id)
+        return [(["x_grid"], {"x-grid": x_grid_value})]
+
     async def build_request_args(
         self,
         suite: Suite,
@@ -359,17 +368,10 @@ class HttpTestBase(BaseTest):
         except TestMalformed as exc:
             errors.extend(exc.errors)
 
-        x_grid_id = context.get("x_grid_id")
-        x_grid_sources: list[tuple[list[str | int], Any]] = []
-        if x_grid_id is not None:
-            attempt = context.get("x_grid_attempt")
-            x_grid_value = f"{x_grid_id}/{attempt}" if attempt is not None else str(x_grid_id)
-            x_grid_sources = [(["x_grid"], {"x-grid": x_grid_value})]
-
         try:
             params["headers"] = await self._process_headers(
                 [
-                    *x_grid_sources,
+                    *self._x_grid_header_sources(context),
                     (["defaults", "headers"], suite.defaults.headers or []),
                     (["headers"], self.headers or []),
                 ],
