@@ -700,6 +700,47 @@ Suite.register_test_type(MyCustomTest)
 **Note:** Test type matching is done by trying to validate the test case against all the test type models, in the order they
 were defined.
 
+## Request Tracing (X-Grid)
+
+pytest-resttest automatically injects an `X-Grid` header into every HTTP request. This header contains a unique human-readable identifier for the test, making it easy to correlate requests in server logs with the specific test that sent them.
+
+### Header format
+
+```
+X-Grid: {suite_name}/{test_index}/{test_name}
+```
+
+For example:
+
+- `test_users/0/create_user` — first test in the `test_users` suite
+- `test_orders/3/place_order` — fourth test in the `test_orders` suite
+
+### WaitForSuccess retries
+
+When a test is wrapped in `wait_for_success`, each retry appends the 1-indexed attempt number:
+
+```
+X-Grid: {suite_name}/{test_index}/{test_name}/{attempt}
+```
+
+For example: `test_users/3/wait_for_health/2` — second attempt of the `wait_for_health` test.
+
+### Pytest output
+
+The X-Grid identifier is included in the pytest test report:
+
+- Always shown for failing tests.
+- Shown for passing tests when running with `-v` (verbose).
+
+### Overriding
+
+If you need a custom `X-Grid` value, specify it as a dict header in your test case. Dict headers take precedence over the auto-injected value:
+
+```yaml
+headers:
+  x-grid: my-custom-identifier
+```
+
 ## Jinja2 in the test suites
 
 Nearly all test arguments can be templated using [Jinja2](https://pypi.org/project/Jinja2/) syntax. This allows to dynamically
