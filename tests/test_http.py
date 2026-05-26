@@ -125,13 +125,11 @@ async def test_http_headers_multiple_values() -> None:
 
     params = await t.build_request_args(s, AsyncExitStack(), {})
 
-    assert_that(params["headers"]).is_equal_to(
-        [
-            ("headera", "value-a"),
-            ("headera", "value-a2"),
-            ("headerb", "value-b"),
-        ]
-    )
+    assert_that(params["headers"]).is_equal_to([
+        ("headera", "value-a"),
+        ("headera", "value-a2"),
+        ("headerb", "value-b"),
+    ])
 
 
 @pytest.mark.asyncio
@@ -149,13 +147,11 @@ async def test_query_from_endpoint_mixed_with_other_query_args() -> None:
 
     params = await t.build_request_args(s, AsyncExitStack(), {})
 
-    assert_that(params["params"]).is_equal_to(
-        [
-            ("a", "1"),
-            ("b", "3"),
-            ("c", "4"),
-        ]
-    )
+    assert_that(params["params"]).is_equal_to([
+        ("a", "1"),
+        ("b", "3"),
+        ("c", "4"),
+    ])
 
 
 @pytest.mark.asyncio
@@ -282,9 +278,7 @@ async def test_x_grid_header_with_attempt_suffix() -> None:
     s = Suite(name="test_suite")
     t = HttpTestBase(name="my_test", endpoint="/", method="GET")
 
-    params = await t.build_request_args(
-        s, AsyncExitStack(), {"x_grid_id": "test_suite/0/my_test", "x_grid_attempt": 2}
-    )
+    params = await t.build_request_args(s, AsyncExitStack(), {"x_grid_id": "test_suite/0/my_test", "x_grid_attempt": 2})
 
     assert ("x-grid", "test_suite/0/my_test/2") in params["headers"]
 

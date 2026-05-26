@@ -20,12 +20,12 @@ from pytest_resttest.test_types.base import BaseTest
 
 
 @pytest.hookimpl(hookwrapper=True)
-def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo) -> Generator[None, Any, None]:
+def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo) -> Generator[None, Any]:
     """Attach X-Grid identifier to test report sections when available."""
     outcome = yield
-    if call.when == "call" and hasattr(item, "xgrid_id") and getattr(item, "xgrid_id") is not None:
+    if call.when == "call" and hasattr(item, "xgrid_id") and item.xgrid_id is not None:  # type: ignore[attr-defined]
         report = outcome.get_result()  # type: ignore[union-attr]
-        report.sections.append(("X-Grid", getattr(item, "xgrid_id")))
+        report.sections.append(("X-Grid", item.xgrid_id))  # type: ignore[attr-defined]
 
 
 class YamlFile(pytest.Module):

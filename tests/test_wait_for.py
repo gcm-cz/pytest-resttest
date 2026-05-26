@@ -11,7 +11,7 @@ from pytest_resttest.test_types.wait_for_success import WaitForSuccess
 class _AlwaysFailTest(BaseTest):
     """Test helper that records x_grid_attempt from context on each call then raises."""
 
-    attempts_seen: list[int | None] = []
+    attempts_seen: list[int | None] = []  # noqa: RUF012  # Pydantic creates fresh list per instance
 
     @override
     async def __call__(self, suite: Suite, exit_stack: AsyncExitStack, context: dict[str, Any]) -> None:

@@ -359,14 +359,14 @@ class HttpTestBase(BaseTest):
         except TestMalformed as exc:
             errors.extend(exc.errors)
 
-        try:
-            x_grid_id = context.get("x_grid_id")
-            x_grid_sources: list[tuple[list[str | int], Any]] = []
-            if x_grid_id is not None:
-                attempt = context.get("x_grid_attempt")
-                x_grid_value = f"{x_grid_id}/{attempt}" if attempt is not None else str(x_grid_id)
-                x_grid_sources = [(["x_grid"], {"x-grid": x_grid_value})]
+        x_grid_id = context.get("x_grid_id")
+        x_grid_sources: list[tuple[list[str | int], Any]] = []
+        if x_grid_id is not None:
+            attempt = context.get("x_grid_attempt")
+            x_grid_value = f"{x_grid_id}/{attempt}" if attempt is not None else str(x_grid_id)
+            x_grid_sources = [(["x_grid"], {"x-grid": x_grid_value})]
 
+        try:
             params["headers"] = await self._process_headers(
                 [
                     *x_grid_sources,
@@ -382,7 +382,7 @@ class HttpTestBase(BaseTest):
         except TestMalformed as exc:
             errors.extend(exc.errors)
 
-        try:
+        try:  # noqa: PLW0717
             cookies_list = await self._process_cookies(
                 [
                     (["defaults", "cookies"], suite.defaults.cookies or []),
