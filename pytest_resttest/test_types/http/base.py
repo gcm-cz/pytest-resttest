@@ -304,6 +304,13 @@ class HttpTestBase(BaseTest):
         return await self._process_complex(cookies, context, evaluate_templates=evaluate_templates)
 
     @staticmethod
+    def _build_cookie_header(cookies_list: list[tuple[str, str]]) -> str:
+        jar = SimpleCookie()
+        for k, v in cookies_list:
+            jar[k] = v
+        return "; ".join(f"{m.key}={m.coded_value}" for m in jar.values())
+
+    @staticmethod
     def _x_grid_header_sources(context: dict[str, Any]) -> list[tuple[list[str | int], Any]]:
         x_grid_id = context.get("x_grid_id")
         if x_grid_id is None:
@@ -384,7 +391,7 @@ class HttpTestBase(BaseTest):
         except TestMalformed as exc:
             errors.extend(exc.errors)
 
-        try:  # noqa: PLW0717
+        try:
             cookies_list = await self._process_cookies(
                 [
                     (["defaults", "cookies"], suite.defaults.cookies or []),
@@ -392,15 +399,9 @@ class HttpTestBase(BaseTest):
                 ],
                 context,
             )
-
             if cookies_list:
-                jar = SimpleCookie()
-                for k, v in cookies_list:
-                    jar[k] = v
-                cookie_header = "; ".join(f"{m.key}={m.coded_value}" for m in jar.values())
                 existing = params.get("headers") or []
-                params["headers"] = [*existing, ("cookie", cookie_header)]
-
+                params["headers"] = [*existing, ("cookie", self._build_cookie_header(cookies_list))]
         except TestMalformed as exc:
             errors.extend(exc.errors)
 
