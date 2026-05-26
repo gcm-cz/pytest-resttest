@@ -19,6 +19,15 @@ from pytest_resttest.models.fixture import ParametrizedFixture
 from pytest_resttest.test_types.base import BaseTest
 
 
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo) -> Generator[None, Any, None]:
+    """Attach X-Grid identifier to test report sections when available."""
+    outcome = yield
+    if call.when == "call" and hasattr(item, "xgrid_id") and getattr(item, "xgrid_id") is not None:
+        report = outcome.get_result()  # type: ignore[union-attr]
+        report.sections.append(("X-Grid", getattr(item, "xgrid_id")))
+
+
 class YamlFile(pytest.Module):
     """Represents a pytest node for a YAML test suite."""
 
@@ -139,6 +148,7 @@ class YamlFile(pytest.Module):
             The collected YAML test cases.
 
         """
+        idx = 0
         for spec in self.rest_suite.tests:
             expanded = spec.expand(self.path.parent)
             if expanded is not None:
@@ -148,14 +158,18 @@ class YamlFile(pytest.Module):
                         name=sub_spec.safe_name,
                         suite=self.rest_suite,
                         spec=sub_spec,
+                        test_index=idx,
                     )
+                    idx += 1
             else:
                 yield YamlTest.from_parent(
                     self,
                     name=spec.safe_name,
                     suite=self.rest_suite,
                     spec=spec,
+                    test_index=idx,
                 )
+                idx += 1
 
     def reportinfo(self) -> tuple[os.PathLike[str] | str, int | None, str]:
         """
@@ -179,6 +193,7 @@ class YamlTest(Coroutine):
         suite: Suite,
         spec: BaseTest,
         lineno: int | None = None,
+        test_index: int = 0,
         **kwargs: Any,
     ) -> None:
         super().__init__(name, parent, *args, callobj=self._run_test, originalname=name, **kwargs)  # type: ignore[misc]
@@ -186,6 +201,8 @@ class YamlTest(Coroutine):
         self.suite = suite
         self.spec = spec
         self.lineno = lineno
+        self.test_index = test_index
+        self.xgrid_id: str | None = None
         self.add_marker(pytest.mark.asyncio(loop_scope="module"), append=False)
 
         if self.spec.skip:
@@ -206,6 +223,10 @@ class YamlTest(Coroutine):
     async def _run_test(self) -> None:
         stack, context = cast(tuple[AsyncExitStack, dict[str, Any]], self.funcargs.get("_setup_suite"))
         context["fixtures"] = self.funcargs
+
+        x_grid_id = f"{self.suite.safe_name}/{self.test_index}/{self.spec.safe_name}"
+        self.xgrid_id = x_grid_id
+        context["x_grid_id"] = x_grid_id
 
         await self.suite.run_test(self.spec, stack, context)
 
