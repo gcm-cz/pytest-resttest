@@ -36,6 +36,15 @@ class HttpTestPlainBody(HttpTestBase):
 
     body: str | bytes | UploadRawPath | None = None
 
+    async def _resolve_body(self, context: dict[str, Any]) -> bytes | str | None:
+        if isinstance(self.body, str):
+            return await evaluate_jinja(self.body, context)
+        if isinstance(self.body, bytes):
+            return self.body
+        if isinstance(self.body, UploadRawPath):
+            return self.body.content
+        return None
+
     @override
     async def build_request_args(self, suite: Suite, exit_stack: AsyncExitStack, context: dict[str, Any]) -> dict[str, Any]:
         """
@@ -63,14 +72,7 @@ class HttpTestPlainBody(HttpTestBase):
 
         if "body" in self.model_fields_set:
             try:
-                if isinstance(self.body, str):
-                    params["content"] = await evaluate_jinja(self.body, context)
-
-                elif isinstance(self.body, bytes):
-                    params["content"] = self.body
-
-                elif isinstance(self.body, UploadRawPath):
-                    params["content"] = self.body.content
+                params["content"] = await self._resolve_body(context)
             except Exception as exc:  # noqa: BLE001
                 errors.append(
                     JinjaEvaluateError(

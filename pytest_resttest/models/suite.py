@@ -142,6 +142,26 @@ class PartialSuite(BaseModel):
     def load_suite_from_file(filename: Path, suite_class: type[SuiteT]) -> SuiteT: ...
 
     @staticmethod
+    def _read_yaml_data(filename: Path) -> Any:
+        with filename.open(encoding="utf-8") as f:
+            data: Any = YAML().load(f)
+        if data is None or (isinstance(data, dict) and not data):
+            data = {"skip": True}
+        if isinstance(data, dict) and "name" not in data:
+            data["name"] = filename.name
+        return data
+
+    @staticmethod
+    def _load_in_directory(filename: Path, suite_class: type[SuiteT] | type[Suite]) -> SuiteT | Suite:
+        current_cwd = Path.cwd()
+        os.chdir(filename.parent)
+        try:
+            data = Suite._read_yaml_data(filename)  # noqa: SLF001
+            return suite_class.model_validate(data)
+        finally:
+            os.chdir(current_cwd)
+
+    @staticmethod
     def load_suite_from_file(filename: Path, suite_class: type[SuiteT] | type[Suite] | None = None) -> SuiteT | Suite:
         """
         Load a test suite from a YAML file.
@@ -156,25 +176,10 @@ class PartialSuite(BaseModel):
         Raises:
             SuiteLoadError: When the suite cannot be loaded or validated.
         """
+        if suite_class is None:
+            suite_class = Suite
         try:
-            if suite_class is None:
-                suite_class = Suite
-
-            current_cwd = Path.cwd()
-            os.chdir(filename.parent)
-            try:
-                with filename.open(encoding="utf-8") as f:
-                    data: Any = YAML().load(f)
-
-                    if data is None or (isinstance(data, dict) and not data):
-                        data = {"skip": True}
-
-                    if isinstance(data, dict) and "name" not in data:
-                        data["name"] = filename.name
-
-                    return suite_class.model_validate(data)
-            finally:
-                os.chdir(current_cwd)
+            return Suite._load_in_directory(filename, suite_class)  # noqa: SLF001
         except Exception as exc:
             raise SuiteLoadError(f"While loading {filename!s}:\n{exc!s}") from exc
 

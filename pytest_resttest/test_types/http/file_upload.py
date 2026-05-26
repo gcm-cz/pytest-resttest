@@ -49,6 +49,19 @@ class HttpTestFileUpload(HttpTestFormBody):
 
     files: dict[str, UploadFile | UploadPath] | list[tuple[str, UploadFile | UploadPath]]
 
+    async def _build_files(
+        self, exit_stack: AsyncExitStack, context: dict[str, Any]
+    ) -> list[tuple[str, tuple[str | None, IO[bytes], str | None]]]:
+        files: list[tuple[str, tuple[str | None, IO[bytes], str | None]]] = []
+        for field_name, file_info in self.files.items() if isinstance(self.files, dict) else self.files:
+            if isinstance(file_info.content, str):
+                content: IO[bytes] = BytesIO(await evaluate_jinja(file_info.content, context))
+            else:
+                content = BytesIO(file_info.content)
+            exit_stack.callback(content.close)
+            files.append((field_name, (file_info.filename, content, file_info.content_type)))
+        return files
+
     @override
     async def build_request_args(self, suite: Suite, exit_stack: AsyncExitStack, context: dict[str, Any]) -> dict[str, Any]:
         """
@@ -75,19 +88,8 @@ class HttpTestFileUpload(HttpTestFormBody):
             params = {}
 
         try:
-            files: list[tuple[str, tuple[str, IO[bytes], str | None]]] = []
-
-            for field_name, file_info in self.files.items() if isinstance(self.files, dict) else self.files:
-                if isinstance(file_info.content, str):
-                    content: IO[bytes] = BytesIO(await evaluate_jinja(file_info.content, context))
-                else:
-                    content = BytesIO(file_info.content)
-
-                exit_stack.callback(content.close)
-                files.append((field_name, (file_info.filename, content, file_info.content_type)))
-
-            params["files"] = files
-        except TestMalformed as exc:
+            params["files"] = await self._build_files(exit_stack, context)
+        except TestMalformed as exc:  # pragma: no cover
             errors.extend(exc.errors)
 
         if errors:
