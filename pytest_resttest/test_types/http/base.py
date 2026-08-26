@@ -2,6 +2,7 @@ import importlib
 from collections.abc import Collection, Mapping, Set
 from contextlib import AsyncExitStack
 from http.cookies import SimpleCookie
+from pathlib import Path
 from typing import Any, ClassVar, cast, override
 from urllib.parse import parse_qs, urlparse, urlunparse
 
@@ -744,6 +745,62 @@ class HttpTestBase(BaseTest):
 
         return True
 
+    def _pact_path(self, context: dict[str, Any]) -> Path | None:
+        """Resolve the contract file path relative to the suite directory, or None if unannotated."""
+        if not self.pact:
+            return None
+
+        suite_dir = context.get("suite_dir")
+        return Path(suite_dir) / self.pact if suite_dir else Path(self.pact)
+
+    @staticmethod
+    def _decode_body(resp: Response) -> Any:
+        """Decode a response body the same way response evaluation does."""
+        content_type = resp.headers.get("content-type", "")
+        if content_type.startswith("application/json"):
+            return orjson.loads(resp.content) if resp.content else None
+        if content_type.startswith("text/"):
+            return resp.text
+        return resp.content
+
+    def _pact_record(self, suite: Suite, resp: Response, context: dict[str, Any]) -> None:
+        """
+        Record this test's request and response as a Pact interaction.
+
+        Raises:
+            RestAssertionError: If the suite has no pact_meta (normally caught at load time).
+        """
+        # Imported here: test_types/__init__ imports `http` before `pact`, and pact.contract
+        # imports HttpTestBase, so a module-level import would be circular.
+        from pytest_resttest.test_types.pact.models import PactRequest, PactResponse  # noqa: PLC0415
+        from pytest_resttest.test_types.pact.record import record_interaction, select_matchers  # noqa: PLC0415
+
+        path = self._pact_path(context)
+        if path is None:
+            return
+
+        if suite.pact_meta is None:
+            raise RestAssertionError(f"Test {self.name!r} declares 'pact' but the suite has no 'pact_meta'.")
+
+        body = self._decode_body(resp)
+        rules = select_matchers(body, context.get("pact_probe_body"), self.pact_volatile)
+        request_args = context.get("request", {})
+
+        record_interaction(
+            path,
+            suite.pact_meta,
+            self.name,
+            PactRequest(
+                method=str(request_args.get("method", self.method)).upper(),
+                path=str(request_args.get("url", self.endpoint)),
+            ),
+            PactResponse(
+                status=resp.status_code,
+                body=body,
+                matchingRules={"body": rules} if rules else None,
+            ),
+        )
+
     async def evaluate_http_response(self, resp: Response, context: dict[str, Any]) -> None:
         """
         Evaluate the HTTP response against the expected values defined in the test.
@@ -799,6 +856,11 @@ class HttpTestBase(BaseTest):
 
             raise RestAssertionError("\n".join(["Test failed:", *errors]))
 
+        # Last on purpose: the raise above means a test that failed its own status/response
+        # assertions records nothing. A response already judged wrong must never become the contract.
+        if self.pact and context.get("pact_record"):
+            self._pact_record(context["suite"], resp, context)
+
     @override
     async def __call__(self, suite: Suite, exit_stack: AsyncExitStack, context: dict[str, Any]) -> None:
         """
@@ -820,6 +882,7 @@ class HttpTestBase(BaseTest):
                 {
                     **context,
                     "request": request_args,
+                    "suite": suite,
                 },
             )
         finally:
