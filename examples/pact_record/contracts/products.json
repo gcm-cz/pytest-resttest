@@ -1,0 +1,42 @@
+{
+  "consumer": {
+    "name": "frontend"
+  },
+  "interactions": [
+    {
+      "description": "get product",
+      "request": {
+        "method": "GET",
+        "path": "/products/1"
+      },
+      "response": {
+        "body": {
+          "display": "badge",
+          "generated_at": 1787740402.15743,
+          "id": 1,
+          "name": "Widget"
+        },
+        "matchingRules": {
+          "body": {
+            "$.generated_at": {
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      }
+    }
+  ],
+  "metadata": {
+    "pactSpecification": {
+      "version": "3.0.0"
+    }
+  },
+  "provider": {
+    "name": "example-api"
+  }
+}

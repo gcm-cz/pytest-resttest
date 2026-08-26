@@ -27,6 +27,7 @@ from pytest_resttest.models.fixture import (
     TestLevelFixtureWithParams,
 )
 from pytest_resttest.models.http_types import Cookies, Headers, HttpTarget
+from pytest_resttest.models.pact import PactMeta
 from pytest_resttest.reporter.base import ReporterInterface
 
 if TYPE_CHECKING:
@@ -116,6 +117,7 @@ class PartialSuite(BaseModel):
     name: str
     fixtures: list[str | Annotated[ParametrizedFixture, BeforeValidator(validate_fixture)]] = Field(default=[])
     defaults: SuiteDefaults = SuiteDefaults()
+    pact_meta: PactMeta | None = None
     tests: list[Annotated[SerializeAsAny[BaseTest], BeforeValidator(validate_test_types)]] = Field(default=[])
 
     include: list[SuiteReference | str] | str = None
@@ -256,6 +258,26 @@ class Suite(PartialSuite):
 
             if not test.target and not self.defaults.target:
                 raise ValueError("Missing Suite defaults.target field for tests, or target for each test.")
+
+        return self
+
+    @model_validator(mode="after")
+    def ensure_pact_meta_when_recording(self) -> Self:
+        """
+        Validate that a suite containing a recording test declares consumer/provider names.
+
+        Raises:
+            ValueError: If any test carries ``pact`` while the suite has no ``pact_meta``.
+        """
+        if self.pact_meta is not None:
+            return self
+
+        for test in self.tests:
+            if getattr(test, "pact", None):
+                raise ValueError(
+                    f"Test {test.name!r} declares 'pact' but the suite has no 'pact_meta'. "
+                    "Add 'pact_meta: {consumer: ..., provider: ...}' at suite level."
+                )
 
         return self
 

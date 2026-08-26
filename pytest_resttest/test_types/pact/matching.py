@@ -348,6 +348,23 @@ def _apply_matchers(
     return errors
 
 
+def volatile_hint(path: str, expected: Any, actual: Any) -> str:
+    """
+    Return a hint when a mismatch looks like an unmarked volatile leaf, else an empty string.
+
+    A value that differs while keeping its type is the signature of a server-assigned id,
+    timestamp or generated key that recording captured as equality. Recording's stability probe
+    is opt-in, so this is what makes that default self-diagnosing rather than mysterious.
+    """
+    if type(expected) is not type(actual) or expected == actual:
+        return ""
+
+    return (
+        "\n      leaf differs in value but not type — likely volatile."
+        f'\n      Add `pact_volatile: ["{path}"]`, or set `pact_probe: true` and re-record.'
+    )
+
+
 def _compare(
     expected: Any,
     actual: Any,
@@ -385,7 +402,7 @@ def _compare(
             errors.append(f"{path}: expected {len(expected)} items, got {len(actual)}")
 
     elif expected != actual:
-        errors.append(f"{path}: expected {expected!r}, got {actual!r}")
+        errors.append(f"{path}: expected {expected!r}, got {actual!r}{volatile_hint(path, expected, actual)}")
 
     return errors
 
