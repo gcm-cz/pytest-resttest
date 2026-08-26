@@ -1,0 +1,26 @@
+name: Pact recording example
+
+# Written into any contract recorded by this suite. Required because a test below carries `pact`.
+pact_meta:
+  consumer: frontend
+  provider: example-api
+
+defaults:
+  target:
+    app: examples.pact_record.server:app
+
+tests:
+  - name: get product
+
+    method: GET
+    endpoint: /products/1
+
+    # Ordinary assertions still apply — the `pact` annotation adds a second, independent check.
+    status: 200
+
+    # Verify against this file; with --pact-record, write it instead.
+    pact: contracts/products.json
+
+    # `generated_at` changes on every call. Issuing the request twice while recording lets it be
+    # detected and type-matched, instead of pinned to a value that is stale a millisecond later.
+    pact_probe: true
