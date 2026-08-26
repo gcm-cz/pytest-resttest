@@ -292,3 +292,32 @@ async def test_probe_not_issued_when_verifying(tmp_path: Path) -> None:
     before = _COUNTER["n"]
     await _run(suite, {"pact_record": False, "suite_dir": tmp_path})
     assert _COUNTER["n"] == before + 1
+
+
+@pytest.mark.asyncio
+async def test_type_matching_mismatch_suggests_volatile(tmp_path: Path) -> None:
+    """A same-type value change names the pact_volatile line that would fix it."""
+    suite = _suite([_counter_test()])
+    await _run(suite, {"pact_record": True, "suite_dir": tmp_path})
+
+    with pytest.raises(AssertionError) as excinfo:
+        await _run(suite, {"pact_record": False, "suite_dir": tmp_path})
+
+    message = str(excinfo.value)
+    assert "likely volatile" in message
+    assert 'pact_volatile: ["$.seq"]' in message
+    assert "pact_probe: true" in message
+
+
+@pytest.mark.asyncio
+async def test_type_change_does_not_suggest_volatile(tmp_path: Path) -> None:
+    """A genuine type change is a real contract break, not a volatility hint."""
+    _reset_mutable()
+    suite = _suite([_mutable_test()])
+    await _run(suite, {"pact_record": True, "suite_dir": tmp_path})
+
+    _MUTABLE["display"] = 42
+    with pytest.raises(AssertionError) as excinfo:
+        await _run(suite, {"pact_record": False, "suite_dir": tmp_path})
+
+    assert "likely volatile" not in str(excinfo.value)
