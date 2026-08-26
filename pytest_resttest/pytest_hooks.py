@@ -5,7 +5,7 @@ from collections.abc import AsyncGenerator, Callable, Generator
 from contextlib import AsyncExitStack
 from functools import partial
 from inspect import Parameter, Signature
-from pathlib import PosixPath
+from pathlib import Path, PosixPath
 from typing import Any, cast, override
 
 import pytest
@@ -228,6 +228,9 @@ class YamlTest(Coroutine):
         self.xgrid_id = x_grid_id
         context["x_grid_id"] = x_grid_id
 
+        context["pact_record"] = bool(self.config.getoption(RECORD_OPTION))
+        context["suite_dir"] = Path(self.parent.path).parent
+
         await self.suite.run_test(self.spec, stack, context)
 
     @override
@@ -268,6 +271,40 @@ class YamlTest(Coroutine):
             self.parent.path,
             self.lineno + 1 if self.lineno else None,
             self.spec.safe_name,
+        )
+
+
+RECORD_OPTION = "--pact-record"
+
+_FALSY = frozenset({"", "0", "false", "no", "off"})
+
+
+def is_ci() -> bool:
+    """Return True when the CI environment variable is set to a non-falsy value."""
+    return os.environ.get("CI", "").strip().lower() not in _FALSY
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    """Register the Pact recording flag."""
+    parser.addoption(
+        RECORD_OPTION,
+        action="store_true",
+        default=False,
+        help="Record Pact interactions for tests carrying a 'pact' annotation instead of verifying them.",
+    )
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """
+    Refuse to record Pact contracts under CI.
+
+    Raises:
+        pytest.UsageError: If recording is requested while CI is detected.
+    """
+    if config.getoption(RECORD_OPTION) and is_ci():
+        raise pytest.UsageError(
+            f"refusing to record Pact contracts under CI. {RECORD_OPTION} rewrites the files it "
+            "would otherwise verify; run it locally and commit the reviewed diff."
         )
 
 
