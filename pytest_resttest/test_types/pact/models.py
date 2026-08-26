@@ -101,3 +101,10 @@ class PactContractsParams(BaseModel):
     query: Query | None = None
     partial: bool = True
     state_setup: PactStateSetup | None = None
+
+
+class PactMeta(BaseModel):
+    """Consumer and provider names written into a recorded contract file."""
+
+    consumer: str
+    provider: str

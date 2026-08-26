@@ -2,9 +2,20 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
+
+from pytest_resttest.test_types.pact.models import (
+    PactContract,
+    PactInteraction,
+    PactMeta,
+    PactParty,
+    PactRequest,
+    PactResponse,
+)
 
 IDEMPOTENT_METHODS = frozenset({"GET", "HEAD"})
 
@@ -96,3 +107,54 @@ def select_matchers(
         out[path] = {"matchers": [dict(TYPE_MATCHER)]}
 
     return out
+
+
+PACT_SPECIFICATION_VERSION = "3.0.0"
+
+
+def _load_or_create(path: Path, meta: PactMeta) -> PactContract:
+    """Load an existing contract, or build an empty one for ``meta``."""
+    if path.exists():
+        return PactContract.model_validate(json.loads(path.read_text(encoding="utf-8")))
+
+    return PactContract(
+        consumer=PactParty(name=meta.consumer),
+        provider=PactParty(name=meta.provider),
+        interactions=[],
+        metadata={"pactSpecification": {"version": PACT_SPECIFICATION_VERSION}},
+    )
+
+
+def record_interaction(
+    path: Path,
+    meta: PactMeta,
+    description: str,
+    request: PactRequest,
+    response: PactResponse,
+) -> None:
+    """
+    Merge one interaction into the contract file at ``path``, creating it if absent.
+
+    An interaction is identified by ``description``: re-recording replaces the existing entry in
+    place rather than appending, so repeated record runs converge instead of growing the file.
+
+    Args:
+        path: Contract file to write. Parent directories are created as needed.
+        meta: Consumer/provider names, used only when creating a new contract.
+        description: Interaction identity -- the test's name.
+        request: The request as issued.
+        response: The response as received, including any matching rules.
+    """
+    contract = _load_or_create(path, meta)
+    interaction = PactInteraction(description=description, request=request, response=response)
+
+    for index, existing in enumerate(contract.interactions):
+        if existing.description == description:
+            contract.interactions[index] = interaction
+            break
+    else:
+        contract.interactions.append(interaction)
+
+    payload = contract.model_dump(mode="json", exclude_none=True, by_alias=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
