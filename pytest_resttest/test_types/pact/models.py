@@ -6,6 +6,7 @@ from pydantic import ConfigDict, Field
 
 from pytest_resttest.models.base import BaseModel
 from pytest_resttest.models.http_types import Cookies, Headers, HttpTarget, Query
+from pytest_resttest.models.pact import PactMeta
 
 
 class PactParty(BaseModel):
@@ -101,3 +102,6 @@ class PactContractsParams(BaseModel):
     query: Query | None = None
     partial: bool = True
     state_setup: PactStateSetup | None = None
+
+
+__all__ = ["PactMeta"]
