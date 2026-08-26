@@ -917,6 +917,22 @@ class HttpTestBase(BaseTest):
         request_args = await self.build_request_args(suite, exit_stack, context)
 
         resp = await session.request(**request_args)
+
+        # Stability probe: issue the request a second time while recording, so leaves whose values
+        # actually differ are discovered rather than guessed from their names. Restricted to
+        # idempotent methods so no test can be made to double-create.
+        from pytest_resttest.test_types.pact.record import IDEMPOTENT_METHODS  # noqa: PLC0415
+
+        probe_body: Any = None
+        if (
+            self.pact
+            and self.pact_probe
+            and context.get("pact_record")
+            and str(request_args.get("method", self.method)).upper() in IDEMPOTENT_METHODS
+        ):
+            probe_resp = await session.request(**request_args)
+            probe_body = self._decode_body(probe_resp)
+
         try:
             await self.evaluate_http_response(
                 resp,
@@ -924,6 +940,7 @@ class HttpTestBase(BaseTest):
                     **context,
                     "request": request_args,
                     "suite": suite,
+                    "pact_probe_body": probe_body,
                 },
             )
         finally:

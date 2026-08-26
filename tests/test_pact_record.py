@@ -204,3 +204,91 @@ async def test_missing_interaction_fails_with_command(tmp_path: Path) -> None:
 
     with pytest.raises(AssertionError, match="--pact-record"):
         await _run(_suite([_mutable_test()]), {"pact_record": False, "suite_dir": tmp_path})
+
+
+_COUNTER = {"n": 0}
+
+
+@app.get("/counter")
+async def counter() -> JSONResponse:
+    """Return a body whose `seq` advances on every call."""
+    _COUNTER["n"] += 1
+    return JSONResponse({"id": 1, "seq": _COUNTER["n"], "display": "badge"})
+
+
+@app.post("/counter")
+async def counter_post() -> JSONResponse:
+    """Same counter, but on a non-idempotent method."""
+    _COUNTER["n"] += 1
+    return JSONResponse({"seq": _COUNTER["n"]})
+
+
+def _counter_test(**extra: Any) -> HttpTestPlainBody:
+    return HttpTestPlainBody.model_validate(
+        {
+            "name": "counter",
+            "method": "GET",
+            "endpoint": "/counter",
+            "status": 200,
+            "pact": "contracts/counter.json",
+            **extra,
+        }
+    )
+
+
+@pytest.mark.asyncio
+async def test_probe_marks_changing_leaf_volatile(tmp_path: Path) -> None:
+    """With the probe on, a leaf that changes between two calls is type-matched."""
+    await _run(_suite([_counter_test(pact_probe=True)]), {"pact_record": True, "suite_dir": tmp_path})
+
+    rules = (_contract(tmp_path, "counter.json").interactions[0].response.matchingRules or {})["body"]
+    assert rules["$.seq"] == {"matchers": [{"match": "type"}]}
+
+
+@pytest.mark.asyncio
+async def test_probed_contract_stays_green_across_runs(tmp_path: Path) -> None:
+    """A probed contract verifies on a later run despite the value having moved on."""
+    suite = _suite([_counter_test(pact_probe=True)])
+
+    await _run(suite, {"pact_record": True, "suite_dir": tmp_path})
+    await _run(suite, {"pact_record": False, "suite_dir": tmp_path})
+
+
+@pytest.mark.asyncio
+async def test_without_probe_volatile_leaf_breaks_next_run(tmp_path: Path) -> None:
+    """Without the probe the changing leaf records as equality and the next run fails."""
+    suite = _suite([_counter_test()])
+    await _run(suite, {"pact_record": True, "suite_dir": tmp_path})
+
+    with pytest.raises(AssertionError, match="seq"):
+        await _run(suite, {"pact_record": False, "suite_dir": tmp_path})
+
+
+@pytest.mark.asyncio
+async def test_probe_skipped_for_non_idempotent_method(tmp_path: Path) -> None:
+    """A POST is never issued twice, even with the probe requested."""
+    _COUNTER["n"] = 0
+    post = HttpTestPlainBody.model_validate(
+        {
+            "name": "post counter",
+            "method": "POST",
+            "endpoint": "/counter",
+            "status": 200,
+            "pact": "contracts/post.json",
+            "pact_probe": True,
+        }
+    )
+
+    await _run(_suite([post]), {"pact_record": True, "suite_dir": tmp_path})
+    assert _COUNTER["n"] == 1
+
+
+@pytest.mark.asyncio
+async def test_probe_not_issued_when_verifying(tmp_path: Path) -> None:
+    """The probe runs only while recording — verification issues a single request."""
+    suite = _suite([_counter_test(pact_probe=True)])
+    await _run(suite, {"pact_record": True, "suite_dir": tmp_path})
+
+    before = _COUNTER["n"]
+    await _run(suite, {"pact_record": False, "suite_dir": tmp_path})
+    assert _COUNTER["n"] == before + 1
