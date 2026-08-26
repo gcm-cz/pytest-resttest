@@ -380,6 +380,23 @@ tests:
 
 A file name to include. The path is relative to the file where the include is defined. Symlinks are resolved.
 
+### `pact_meta` (optional)
+
+Suite-level consumer and provider names, written into contracts recorded by this suite.
+
+Required when **any** test in the suite carries [`pact`](#testshttppact-optional); a suite that
+declares one without the other fails to load, rather than failing part-way through a run.
+
+```yaml
+name: Product API
+pact_meta:
+  consumer: frontend        # who depends on this API
+  provider: warehouse-api   # who serves it
+```
+
+Both names are free text. They identify the two parties in the recorded contract file and are not
+otherwise interpreted.
+
 ### `tests`
 
 A collection of test cases to be executed in the suite. Each test has some common properties:
@@ -672,88 +689,6 @@ Paths use Pact's JSONPath subset:
 Recording collapses array paths to `[*]` automatically, so a rule written for one element covers all
 of them and the contract keeps working when the list grows.
 
-### `pact_meta` (optional)
-
-Suite-level consumer and provider names, written into contracts recorded by this suite.
-
-Required when **any** test in the suite carries [`pact`](#testshttppact-optional); a suite that
-declares one without the other fails to load, rather than failing part-way through a run.
-
-```yaml
-name: Product API
-pact_meta:
-  consumer: frontend        # who depends on this API
-  provider: warehouse-api   # who serves it
-```
-
-Both names are free text. They identify the two parties in the recorded contract file and are not
-otherwise interpreted.
-
-### Recording Pact contracts
-
-Hand-writing Pact contracts for an API of any size is impractical. Recording produces them from a
-suite that already exercises the provider: annotate the tests you want under contract with
-[`pact`](#testshttppact-optional), run once with `--pact-record`, review the diff, and commit it.
-
-Because the annotation attaches to tests that already exist, the state that produced the response is
-the state that verifies it — no provider-state endpoint is required, and responses containing real
-ids and real relationships are covered without authoring a single new request.
-
-```bash
-pytest --pact-record          # record every annotated test in the run
-pytest                        # verify against what was recorded
-```
-
-**Recording rewrites the files it would otherwise verify**, so the recording run itself asserts
-nothing about the contract. The safety of the whole scheme rests on the resulting diff being
-reviewed. Two rules enforce that:
-
-- Recording happens **only** with `--pact-record`. A missing contract is never created silently, so a
-  deleted or mistyped path cannot quietly be re-baselined from current behaviour.
-- Recording is **refused when the `CI` environment variable is set**, aborting the session before any
-  test runs. A pipeline therefore cannot approve its own contract change.
-
-#### How values are recorded
-
-Each leaf of the response body is recorded either as an exact value or with a matcher. The first rule
-that applies wins:
-
-1. The path is listed in [`pact_volatile`](#testshttppact_volatile-optional) → `type` matcher.
-2. [`pact_probe`](#testshttppact_probe-optional-default-false) is on and the value differed between
-   the two probe requests → `type` matcher.
-3. The key is `id` or ends in `_id` **and** its value is an integer → `type` matcher.
-4. The value is an ISO-8601 date or date-time string → `regex` matcher.
-5. Otherwise → recorded as an **exact value**.
-
-Exact values are the default deliberately. For metadata endpoints the values *are* the contract: a
-`type` matcher on a field like `"display": "badge"` would assert nothing more than "it is still a
-string". Rules 3 and 4 are heuristics and can be wrong in both directions — `pact_volatile` overrides
-them, and the probe replaces guessing with observation.
-
-#### Contract file layout
-
-One file per suite; all of that suite's annotated interactions accumulate in it, keyed by test name.
-Files are written with sorted keys and a trailing newline so review diffs stay legible, and are
-recorded in Pact specification v3 format — meaning a recorded file can also be verified by
-[`tests::pact_contracts`](#testspact_contracts).
-
-```
-tests/test_products.yaml
-  └── tests/contracts/products.json
-```
-
-#### Limitations
-
-- **No redaction.** The response is recorded verbatim, and contracts are committed. Record only
-  against synthetic test data — a recorder pointed at a real dataset will commit whatever it saw.
-- **The probe is opt-in**, so volatility is guessed by default. The failure message above makes that
-  self-diagnosing, but does not eliminate it.
-- **The probe assumes the provider is stable between two calls.** A value that changes on a schedule
-  rather than per request can still be recorded as exact; `pact_volatile` is the remedy.
-- **Recorded request bodies are illustrative.** They are captured after templating, so they contain
-  concrete values from that run. This does not affect verification, which reissues the request from
-  the suite's own live state, but a recorded request is not replayable standalone.
-
 ### `tests::dbQuery`
 
 Execute a database query and check the result.
@@ -898,6 +833,71 @@ Suite.register_test_type(MyCustomTest)
 
 **Note:** Test type matching is done by trying to validate the test case against all the test type models, in the order they
 were defined.
+
+## Recording Pact contracts
+
+Hand-writing Pact contracts for an API of any size is impractical. Recording produces them from a
+suite that already exercises the provider: annotate the tests you want under contract with
+[`pact`](#testshttppact-optional), run once with `--pact-record`, review the diff, and commit it.
+
+Because the annotation attaches to tests that already exist, the state that produced the response is
+the state that verifies it — no provider-state endpoint is required, and responses containing real
+ids and real relationships are covered without authoring a single new request.
+
+```bash
+pytest --pact-record          # record every annotated test in the run
+pytest                        # verify against what was recorded
+```
+
+**Recording rewrites the files it would otherwise verify**, so the recording run itself asserts
+nothing about the contract. The safety of the whole scheme rests on the resulting diff being
+reviewed. Two rules enforce that:
+
+- Recording happens **only** with `--pact-record`. A missing contract is never created silently, so a
+  deleted or mistyped path cannot quietly be re-baselined from current behaviour.
+- Recording is **refused when the `CI` environment variable is set**, aborting the session before any
+  test runs. A pipeline therefore cannot approve its own contract change.
+
+#### How values are recorded
+
+Each leaf of the response body is recorded either as an exact value or with a matcher. The first rule
+that applies wins:
+
+1. The path is listed in [`pact_volatile`](#testshttppact_volatile-optional) → `type` matcher.
+2. [`pact_probe`](#testshttppact_probe-optional-default-false) is on and the value differed between
+   the two probe requests → `type` matcher.
+3. The key is `id` or ends in `_id` **and** its value is an integer → `type` matcher.
+4. The value is an ISO-8601 date or date-time string → `regex` matcher.
+5. Otherwise → recorded as an **exact value**.
+
+Exact values are the default deliberately. For metadata endpoints the values *are* the contract: a
+`type` matcher on a field like `"display": "badge"` would assert nothing more than "it is still a
+string". Rules 3 and 4 are heuristics and can be wrong in both directions — `pact_volatile` overrides
+them, and the probe replaces guessing with observation.
+
+#### Contract file layout
+
+One file per suite; all of that suite's annotated interactions accumulate in it, keyed by test name.
+Files are written with sorted keys and a trailing newline so review diffs stay legible, and are
+recorded in Pact specification v3 format — meaning a recorded file can also be verified by the
+`pact_contracts` test type, which consumes externally-authored contracts.
+
+```
+tests/test_products.yaml
+  └── tests/contracts/products.json
+```
+
+#### Limitations
+
+- **No redaction.** The response is recorded verbatim, and contracts are committed. Record only
+  against synthetic test data — a recorder pointed at a real dataset will commit whatever it saw.
+- **The probe is opt-in**, so volatility is guessed by default. The failure message above makes that
+  self-diagnosing, but does not eliminate it.
+- **The probe assumes the provider is stable between two calls.** A value that changes on a schedule
+  rather than per request can still be recorded as exact; `pact_volatile` is the remedy.
+- **Recorded request bodies are illustrative.** They are captured after templating, so they contain
+  concrete values from that run. This does not affect verification, which reissues the request from
+  the suite's own live state, but a recorded request is not replayable standalone.
 
 ## Request Tracing (X-Grid)
 
