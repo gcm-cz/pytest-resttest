@@ -6,6 +6,7 @@ from pydantic import ConfigDict, Field
 
 from pytest_resttest.models.base import BaseModel
 from pytest_resttest.models.http_types import Cookies, Headers, HttpTarget, Query
+from pytest_resttest.models.pact import PactMeta
 
 
 class PactParty(BaseModel):
@@ -103,8 +104,4 @@ class PactContractsParams(BaseModel):
     state_setup: PactStateSetup | None = None
 
 
-class PactMeta(BaseModel):
-    """Consumer and provider names written into a recorded contract file."""
-
-    consumer: str
-    provider: str
+__all__ = ["PactMeta"]

@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlparse, urlunparse
 import orjson
 from asgi_lifespan import LifespanManager
 from httpx import ASGITransport, AsyncBaseTransport, AsyncClient, AsyncHTTPTransport, Response
+from pydantic import Field
 from termcolor import colored
 
 from pytest_resttest.compare.complex_compare import complex_compare_v2
@@ -36,6 +37,15 @@ class HttpTestBase(BaseTest):
     response_headers: Headers | None = None
     response_cookies: Cookies | None = None
     partial: bool = True
+
+    pact: str | None = None
+    """Path to a Pact contract file, relative to the suite YAML file's directory."""
+
+    pact_probe: bool = False
+    """Issue an idempotent request twice while recording, to discover volatile leaves."""
+
+    pact_volatile: list[str] = Field(default_factory=list)
+    """JSONPaths to type-match regardless of what the probe or the heuristics conclude."""
 
     _client_pool: ClassVar[dict[str, AsyncClient]] = {}
 

@@ -5,6 +5,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+from pydantic import ValidationError
+
+from pytest_resttest import Suite
+
 from pytest_resttest.test_types.pact.models import PactContract, PactMeta, PactRequest, PactResponse
 from pytest_resttest.test_types.pact.record import record_interaction
 
@@ -89,3 +94,41 @@ def test_written_json_is_stable(tmp_path: Path) -> None:
     text = target.read_text()
     assert text.endswith("\n")
     assert text == json.dumps(json.loads(text), indent=2, sort_keys=True) + "\n"
+
+
+def test_suite_accepts_pact_meta() -> None:
+    """A suite may declare consumer/provider names for recording."""
+    suite = Suite.model_validate(
+        {
+            "name": "s",
+            "pact_meta": {"consumer": "frontend", "provider": "api"},
+            "defaults": {"target": "http://localhost"},
+            "tests": [{"name": "t", "method": "GET", "endpoint": "/x", "pact": "c.json"}],
+        }
+    )
+    assert suite.pact_meta is not None
+    assert suite.pact_meta.consumer == "frontend"
+
+
+def test_suite_without_pact_meta_is_fine_when_nothing_records() -> None:
+    """pact_meta stays optional for suites that use no pact annotation."""
+    suite = Suite.model_validate(
+        {
+            "name": "s",
+            "defaults": {"target": "http://localhost"},
+            "tests": [{"name": "t", "method": "GET", "endpoint": "/x"}],
+        }
+    )
+    assert suite.pact_meta is None
+
+
+def test_pact_annotation_without_meta_fails_at_load() -> None:
+    """A recording test in a suite with no pact_meta is rejected when the suite loads."""
+    with pytest.raises(ValidationError, match="pact_meta"):
+        Suite.model_validate(
+            {
+                "name": "s",
+                "defaults": {"target": "http://localhost"},
+                "tests": [{"name": "t", "method": "GET", "endpoint": "/x", "pact": "c.json"}],
+            }
+        )
