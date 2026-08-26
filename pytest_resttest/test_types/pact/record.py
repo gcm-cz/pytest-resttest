@@ -17,6 +17,9 @@ from pytest_resttest.test_types.pact.models import (
     PactResponse,
 )
 
+RECORD_OPTION = "--pact-record"
+"""CLI flag enabling recording. Defined here so http.base can quote it without importing pytest_hooks."""
+
 IDEMPOTENT_METHODS = frozenset({"GET", "HEAD"})
 
 TYPE_MATCHER: dict[str, Any] = {"match": "type"}

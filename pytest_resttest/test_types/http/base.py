@@ -801,6 +801,44 @@ class HttpTestBase(BaseTest):
             ),
         )
 
+    def _pact_verify(self, resp: Response, context: dict[str, Any]) -> None:
+        """
+        Verify this test's response against its stored Pact interaction.
+
+        Raises:
+            RestAssertionError: If the contract or interaction is missing, or the body mismatches.
+        """
+        # Imported here for the same circular-import reason as _pact_record.
+        from pytest_resttest.test_types.pact.matching import apply_matching_rules  # noqa: PLC0415
+        from pytest_resttest.test_types.pact.models import PactContract  # noqa: PLC0415
+        from pytest_resttest.test_types.pact.record import RECORD_OPTION  # noqa: PLC0415
+
+        path = self._pact_path(context)
+        if path is None:
+            return
+
+        hint = f"Run with {RECORD_OPTION} to record it, review the diff, and commit."
+
+        if not path.exists():
+            raise RestAssertionError(f"Pact contract not found: {path}\n{hint}")
+
+        contract = PactContract.model_validate(orjson.loads(path.read_bytes()))
+        interaction = next((i for i in contract.interactions if i.description == self.name), None)
+
+        if interaction is None:
+            raise RestAssertionError(f"Pact contract {path} has no interaction named {self.name!r}.\n{hint}")
+
+        errors = apply_matching_rules(
+            "body",
+            interaction.response.body,
+            self._decode_body(resp),
+            interaction.response.matchingRules,
+            partial=self.partial,
+        )
+
+        if errors:
+            raise RestAssertionError(f"Pact verification failed [{path}]: {self.name}\n" + "\n".join(errors))
+
     async def evaluate_http_response(self, resp: Response, context: dict[str, Any]) -> None:
         """
         Evaluate the HTTP response against the expected values defined in the test.
@@ -858,8 +896,11 @@ class HttpTestBase(BaseTest):
 
         # Last on purpose: the raise above means a test that failed its own status/response
         # assertions records nothing. A response already judged wrong must never become the contract.
-        if self.pact and context.get("pact_record"):
-            self._pact_record(context["suite"], resp, context)
+        if self.pact:
+            if context.get("pact_record"):
+                self._pact_record(context["suite"], resp, context)
+            else:
+                self._pact_verify(resp, context)
 
     @override
     async def __call__(self, suite: Suite, exit_stack: AsyncExitStack, context: dict[str, Any]) -> None:

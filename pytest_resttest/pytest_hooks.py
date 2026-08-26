@@ -17,6 +17,7 @@ from pytest_resttest.models import Suite
 from pytest_resttest.models.exceptions import RestAssertionError, TestMalformed
 from pytest_resttest.models.fixture import ParametrizedFixture
 from pytest_resttest.test_types.base import BaseTest
+from pytest_resttest.test_types.pact.record import RECORD_OPTION
 
 
 @pytest.hookimpl(hookwrapper=True)
@@ -273,8 +274,6 @@ class YamlTest(Coroutine):
             self.spec.safe_name,
         )
 
-
-RECORD_OPTION = "--pact-record"
 
 _FALSY = frozenset({"", "0", "false", "no", "off"})
 

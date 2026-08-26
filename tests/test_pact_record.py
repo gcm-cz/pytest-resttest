@@ -114,3 +114,93 @@ async def test_unannotated_test_records_nothing(tmp_path: Path) -> None:
     await _run(_suite([plain]), {"pact_record": True, "suite_dir": tmp_path})
 
     assert list(tmp_path.rglob("*.json")) == []
+
+
+_MUTABLE: dict[str, Any] = {"id": 1, "display": "badge"}
+
+
+@app.get("/mutable")
+async def mutable() -> JSONResponse:
+    """Return a body the tests mutate, to simulate provider drift."""
+    return JSONResponse(dict(_MUTABLE))
+
+
+def _mutable_test(name: str = "get mutable", **extra: Any) -> HttpTestPlainBody:
+    return HttpTestPlainBody.model_validate(
+        {
+            "name": name,
+            "method": "GET",
+            "endpoint": "/mutable",
+            "status": 200,
+            "pact": "contracts/mutable.json",
+            **extra,
+        }
+    )
+
+
+def _reset_mutable() -> None:
+    _MUTABLE.clear()
+    _MUTABLE.update({"id": 1, "display": "badge"})
+
+
+@pytest.mark.asyncio
+async def test_recorded_contract_verifies(tmp_path: Path) -> None:
+    """A contract just recorded passes verification on the next run."""
+    _reset_mutable()
+    suite = _suite([_mutable_test()])
+
+    await _run(suite, {"pact_record": True, "suite_dir": tmp_path})
+    await _run(suite, {"pact_record": False, "suite_dir": tmp_path})
+
+
+@pytest.mark.asyncio
+async def test_provider_changes_contracted_value_fails(tmp_path: Path) -> None:
+    """Changing an equality-matched value fails verification."""
+    _reset_mutable()
+    suite = _suite([_mutable_test()])
+    await _run(suite, {"pact_record": True, "suite_dir": tmp_path})
+
+    _MUTABLE["display"] = "enum-label"
+    with pytest.raises(AssertionError, match="display"):
+        await _run(suite, {"pact_record": False, "suite_dir": tmp_path})
+
+
+@pytest.mark.asyncio
+async def test_provider_adds_field_passes(tmp_path: Path) -> None:
+    """An added response field does not break an existing contract (partial matching)."""
+    _reset_mutable()
+    suite = _suite([_mutable_test()])
+    await _run(suite, {"pact_record": True, "suite_dir": tmp_path})
+
+    _MUTABLE["rank"] = "a0z"
+    await _run(suite, {"pact_record": False, "suite_dir": tmp_path})
+
+
+@pytest.mark.asyncio
+async def test_provider_removes_field_fails(tmp_path: Path) -> None:
+    """A removed contracted field fails verification."""
+    _reset_mutable()
+    suite = _suite([_mutable_test()])
+    await _run(suite, {"pact_record": True, "suite_dir": tmp_path})
+
+    del _MUTABLE["display"]
+    with pytest.raises(AssertionError, match="display"):
+        await _run(suite, {"pact_record": False, "suite_dir": tmp_path})
+
+
+@pytest.mark.asyncio
+async def test_missing_contract_fails_with_command(tmp_path: Path) -> None:
+    """Verifying with no contract file fails and names the flag to run."""
+    _reset_mutable()
+    with pytest.raises(AssertionError, match="--pact-record"):
+        await _run(_suite([_mutable_test()]), {"pact_record": False, "suite_dir": tmp_path})
+
+
+@pytest.mark.asyncio
+async def test_missing_interaction_fails_with_command(tmp_path: Path) -> None:
+    """A contract lacking this test's interaction fails and names the flag to run."""
+    _reset_mutable()
+    await _run(_suite([_mutable_test(name="other")]), {"pact_record": True, "suite_dir": tmp_path})
+
+    with pytest.raises(AssertionError, match="--pact-record"):
+        await _run(_suite([_mutable_test()]), {"pact_record": False, "suite_dir": tmp_path})
