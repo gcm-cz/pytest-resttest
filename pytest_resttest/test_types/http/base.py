@@ -23,6 +23,39 @@ from pytest_resttest.models.suite import Suite
 from pytest_resttest.test_types.base import BaseTest
 
 
+def _recordable_query(request_args: dict[str, Any]) -> dict[str, list[str]] | None:
+    """
+    The query as recorded: parameter names mapped to their (possibly repeated) values.
+
+    ``request_args["params"]`` is httpx's flat ``list[tuple[str, str]]``, with one entry per value
+    for a repeated key. Grouping it back by name recovers the shape Pact's own request format uses.
+    """
+    params: list[tuple[str, str]] | None = request_args.get("params")
+    if not params:
+        return None
+
+    query: dict[str, list[str]] = {}
+    for key, value in params:
+        query.setdefault(key, []).append(value)
+    return query
+
+
+def _recordable_request_body(request_args: dict[str, Any]) -> Any | None:
+    """
+    The request body as recorded, or None when there is nothing JSON-serialisable to record.
+
+    ``files`` is deliberately skipped: an upload's payload is a file handle, not contract data.
+    """
+    if (content := request_args.get("content")) is not None:
+        if isinstance(content, bytes):
+            try:
+                return orjson.loads(content)
+            except orjson.JSONDecodeError:
+                return None
+        return content
+    return request_args.get("data")
+
+
 class HttpTestBase(BaseTest):
     """Represents a test, that is executed over HTTP."""
 
@@ -46,7 +79,14 @@ class HttpTestBase(BaseTest):
     """Issue an idempotent request twice while recording, to discover volatile leaves."""
 
     pact_volatile: list[str] = Field(default_factory=list)
-    """JSONPaths to type-match regardless of what the probe or the heuristics conclude."""
+    """JSONPaths to type-match regardless of what the probe or the heuristics conclude. Targets the
+    response only -- pact_volatile always records the real value, so it never redacts."""
+
+    pact_secret: list[str] = Field(default_factory=list)
+    """Paths whose value is replaced with a placeholder and type-matched, instead of recorded.
+
+    Targets the response ($.field), request body ($request.field), or query parameter
+    ($query.field). Use this, not pact_volatile, for anything that must not be committed."""
 
     _client_pool: ClassVar[dict[str, AsyncClient]] = {}
 
@@ -768,12 +808,16 @@ class HttpTestBase(BaseTest):
         Record this test's request and response as a Pact interaction.
 
         Raises:
-            RestAssertionError: If the suite has no pact_meta (normally caught at load time).
+            RestAssertionError: The suite has no pact_meta (normally caught at load time), or a
+                pact_volatile/pact_secret entry is malformed or targets something it cannot (see
+                validate_volatile_paths/split_secret_paths).
         """
         # Imported here: test_types/__init__ imports `http` before `pact`, and pact.contract
-        # imports HttpTestBase, so a module-level import would be circular.
+        # imports HttpTestBase, so a module-level import would be circular. The whole module is
+        # bound under one name (rather than each function individually) to keep this method's
+        # local-variable count down now that recording spans three targets.
+        from pytest_resttest.test_types.pact import record  # noqa: PLC0415
         from pytest_resttest.test_types.pact.models import PactRequest, PactResponse  # noqa: PLC0415
-        from pytest_resttest.test_types.pact.record import record_interaction, select_matchers  # noqa: PLC0415
 
         path = self._pact_path(context)
         if path is None:
@@ -782,21 +826,26 @@ class HttpTestBase(BaseTest):
         if suite.pact_meta is None:
             raise RestAssertionError(f"Test {self.name!r} declares 'pact' but the suite has no 'pact_meta'.")
 
-        body = self._decode_body(resp)
-        rules = select_matchers(body, context.get("pact_probe_body"), self.pact_volatile)
+        record.validate_volatile_paths(self.pact_volatile)
+        response_secrets, request_secrets, query_secrets = record.split_secret_paths(self.pact_secret)
+
+        raw_body = self._decode_body(resp)
+        rules = record.select_matchers(raw_body, context.get("pact_probe_body"), self.pact_volatile, response_secrets)
         request_args = context.get("request", {})
 
-        record_interaction(
+        record.record_interaction(
             path,
             suite.pact_meta,
             self.name,
             PactRequest(
                 method=str(request_args.get("method", self.method)).upper(),
                 path=str(request_args.get("url", self.endpoint)),
+                query=record.redact_query(_recordable_query(request_args), query_secrets),
+                body=record.redact_body(_recordable_request_body(request_args), request_secrets),
             ),
             PactResponse(
                 status=resp.status_code,
-                body=body,
+                body=record.redact_body(raw_body, response_secrets),
                 matchingRules={"body": rules} if rules else None,
             ),
         )
