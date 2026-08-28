@@ -151,6 +151,12 @@ def apply_single_matcher(matcher: dict[str, Any], expected: Any, actual: Any) ->
             if _type(actual) != _type(expected):
                 return f"expected type {_type(expected).__name__!r}, got {_type(actual).__name__!r}"
 
+        case "redacted":
+            # pytest-resttest's own extension (pact_secret), not part of the Pact spec: the
+            # recorded value is a placeholder, so the real value on replay -- whatever it is,
+            # whatever its type -- always passes. Deliberately unconditional.
+            pass
+
         case "regex":
             pattern = matcher.get("regex", "")
             if not re.fullmatch(pattern, str(actual)):

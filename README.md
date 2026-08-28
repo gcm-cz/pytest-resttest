@@ -699,22 +699,44 @@ of them and the contract keeps working when the list grows.
 Like `pact_volatile`, but for a value that must never be committed at all — a token, a password, an
 API key. Where `pact_volatile` keeps the real value and only relaxes how strictly it's compared,
 `pact_secret` **replaces** the value with a placeholder (`[REDACTED]`) in what gets written, and (for
-a response value) also installs a `type` matcher, so the placeholder still verifies against whatever
-the real value turns out to be on a later run — confirmed by actually running verification after
-recording, not merely by asserting the matcher exists.
+a response value) also installs a matcher that accepts any value at all, so the placeholder still
+verifies against whatever the real value turns out to be on a later run — confirmed by actually
+running verification after recording, not merely by asserting the matcher exists.
 
 | | `pact_volatile` | `pact_secret` |
 |---|---|---|
 | Real value | recorded | replaced with `[REDACTED]` |
-| Tolerates the value changing between runs | yes (`type` matcher) | yes, for a response path (`type` matcher); a request/query path is never compared at all |
+| Verifies against a later, different value | yes, if same type (`type` matcher) | yes, response only, **any** type (a placeholder can't preserve the original's type — an int redacted to a string would fail a `type` matcher); a request/query path is never compared at all |
 | Targets | response only | response, request body, or query parameter |
+| An unmatched path | silently installs an inert rule — see below | **raises** |
+
+The **path grammar is the same** — `$`, `$.field`, `$[0]`, `$[*]`, nested paths — but the two keys
+resolve paths differently, and that difference is exactly where `pact_secret` is stricter:
+
+- `pact_volatile`'s paths are installed as literal matcher keys and never checked against the
+  recorded body at all. A path that matches nothing (a typo'd field name, or `[*]` over a *dict*
+  rather than a list — verification only ever looks up per-list-index paths collapsed to `[*]`, not
+  per-dict-key ones) silently installs a rule nothing will ever consult. This is unchanged, existing
+  behaviour, not something this section changes.
+- `pact_secret` **resolves every path against the actual recorded body** before writing anything: a
+  wildcard expands to every concrete leaf actually present (list index *or* dict key), and a path
+  matching zero leaves — including a field path against a body with no navigable structure at all,
+  such as a plain-text or urlencoded-looking request body — raises instead of silently doing
+  nothing. See the invariant below.
+
+`$` means **the whole body**, for both keys, on either side of a request or response — including a
+scalar or plain-text body. For `pact_volatile` that installs a single `type` match on the whole
+value (rarely useful — two same-shaped-but-different objects both "pass"). For `pact_secret` it
+replaces the entire body with `[REDACTED]`, which is the only way to protect a request body with no
+navigable structure to redact a single field out of (a raw urlencoded string, for instance — there
+is no partial-redaction available for that shape; the whole body goes, or none of it does).
 
 Each entry targets one of three places, by prefix:
 
 | Prefix | Target |
 |--------|--------|
-| *(none)* — `$.field`, `$[0]`, `$[*]`, ... | The response body, same JSONPath subset as `pact_volatile` |
-| `$request.field` | The request body |
+| *(none)* — `$.field`, `$[0]`, `$[*]`, `$` | The response body |
+| `$request.field`, `$request` | The request body |
 | `$query.field` | One query parameter — every one of its values, if the parameter repeats |
 
 A request body value:
@@ -734,7 +756,8 @@ A request body value:
 The recorded request's `body.refresh_token` is `"[REDACTED]"`; the real value of
 `storedResult.refreshToken` at record time does not appear anywhere in the file.
 
-A response value, verified on top of being redacted:
+A response value, verified on top of being redacted — this works for **any value type**, not just
+strings: an integer, a boolean, `null`, a whole nested object, or a whole array:
 
 ```yaml
   - name: get session
@@ -744,6 +767,7 @@ A response value, verified on top of being redacted:
     pact: contracts/session.json
     pact_secret:
       - "$.token"
+      - "$.expires_in"
 ```
 
 A query parameter, redacted the same way as a request body value:
@@ -758,13 +782,31 @@ A query parameter, redacted the same way as a request body value:
       - "$query.access_token"
 ```
 
-A `pact_secret`/`pact_volatile` path with no match in a given interaction is a no-op — same as an
-unmatched response-side `pact_volatile` leaf. An entry with an **unrecognised target raises at
-record time instead of silently doing nothing**: a misspelled prefix (`$requst.refresh_token`), a
-bare `$request`/`$query` naming no field, or a well-formed `$request`/`$query` entry written under
-`pact_volatile` (that redaction belongs to `pact_secret`) all fail loudly, naming the bad path —
-because a silently-ignored entry here would look, to the suite's author, exactly like the secret had
-been protected when it had not.
+#### The pact_secret invariant
+
+For every `pact_secret` path, **either its value is absent from the written contract, or recording
+fails with an error — there is no third outcome.** In particular:
+
+- A path matching zero leaves raises, naming the path and the recorded body it was matched against.
+  This includes a genuinely-optional field that just isn't present on this particular response —
+  there is no opt-out; if a field is sometimes absent, either always populate it in the fixture data
+  the suite records against, or don't declare it secret on the interactions where it's missing.
+- An unrecognised target raises rather than silently doing nothing: a misspelled prefix
+  (`$requst.refresh_token`), a dangling prefix with nothing after it (`$.`, `$request.`), a bare
+  `$request`/`$query` naming no field, or a well-formed `$request`/`$query` entry written under
+  `pact_volatile` instead (that redaction belongs to `pact_secret`) all fail loudly, naming the bad
+  path — a silently-ignored entry here would look, to the suite's author, exactly like the secret
+  had been protected when it had not.
+- A key that literally contains a dot (`{"a.b": "..."}`) can't be addressed at all in this path
+  grammar — `$.a.b` always means nested keys `a` then `b`, never the single key `"a.b"` — so a
+  `pact_secret` path aimed at one always raises (there is no key `a` to find). This is a real
+  limitation of the path language, not a silent gap: the same "zero leaves" rule catches it, so the
+  value is never quietly left un-redacted.
+- This validation runs **per test, at record time** — after that test's own status/response
+  assertions pass, before its interaction is written. It does not run once for the whole suite at
+  load time: if an earlier test in the same suite already recorded successfully, a later test's bad
+  `pact_secret` path does not retroactively undo that earlier write. Only the failing test's own
+  interaction is affected.
 
 ### `tests::dbQuery`
 
@@ -1008,6 +1050,12 @@ tests/test_products.yaml
 - **Recorded request query and body are illustrative.** They are captured after templating, so they
   contain concrete values from that run. This does not affect verification, which reissues the
   request from the suite's own live state, but a recorded request is not replayable standalone.
+- **`pact_secret`'s response matcher (`{"match": "redacted"}`) is this project's own extension, not
+  part of the Pact specification.** Verifying it with `pact:` or `pact_contracts` (either way runs
+  through the same matching engine) works correctly — an unrecognised `match` value always passes
+  unconditionally there, whether it's this or any other not-yet-implemented real Pact matcher kind —
+  but a contract containing it is not portable to an external, non-pytest-resttest Pact verifier
+  (a real Pact broker, `pact-js`, `pact-jvm`, ...), which would not know what `"redacted"` means.
 
 ## Request Tracing (X-Grid)
 
