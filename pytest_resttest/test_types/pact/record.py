@@ -214,6 +214,37 @@ def _walk(node: Any, probe: Any, path: str, key: str, out: dict[str, dict[str, A
         out[path] = {"matchers": [date_rule]}
 
 
+def _shape(value: Any) -> str:
+    """Describe ``value``'s shape without printing its content -- see ``_shape_at``."""
+    if isinstance(value, dict):
+        return f"an object with keys {sorted(value.keys())!r}"
+    if isinstance(value, list):
+        return f"a list of {len(value)} item{'' if len(value) == 1 else 's'}"
+    return f"a {type(value).__name__}"
+
+
+def _shape_at(body: Any, path: str) -> str:
+    """
+    Describe the shape of the deepest node reached while navigating ``path`` into ``body``, up to
+    the first missing key/index -- key names (or a list length), never values.
+
+    An error naming a failed ``pact_secret`` path must stay diagnosable without ever printing what
+    the body actually contains: the body is exactly the thing a secret declaration exists to keep
+    out of logs, and a typo'd path is the single most likely way to end up dumping it there anyway.
+    """
+    node = body
+    for token in parse_path(path):
+        if isinstance(token, int):
+            if not isinstance(node, list) or token >= len(node):
+                break
+            node = node[token]
+        elif isinstance(node, dict) and token in node:
+            node = node[token]
+        else:
+            break
+    return _shape(node)
+
+
 def _resolve_secret_leaves(body: Any, paths: Sequence[SecretPath]) -> list[str]:
     """
     Resolve each ``pact_secret`` path against ``body``, returning the concrete absolute leaf paths
@@ -249,7 +280,9 @@ def _resolve_secret_leaves(body: Any, paths: Sequence[SecretPath]) -> list[str]:
 
         matches = resolve_paths(body, parse_path(normalized))
         if not matches:
-            raise RestAssertionError(f"pact_secret path {original!r} matched nothing in the recorded body: {body!r}")
+            raise RestAssertionError(
+                f"pact_secret path {original!r} matched nothing in the recorded body ({_shape_at(body, normalized)})."
+            )
         resolved.extend(absolute_path for absolute_path, _ in matches)
 
     return resolved
@@ -372,7 +405,7 @@ def redact_query(query: dict[str, list[str]] | str | None, keys: Sequence[Secret
     redacted = dict(query)
     for original, key in keys:
         if key not in redacted:
-            raise RestAssertionError(f"pact_secret path {original!r} matched nothing in the recorded query: {redacted!r}")
+            raise RestAssertionError(f"pact_secret path {original!r} matched nothing in the recorded query ({_shape(redacted)}).")
         redacted[key] = [REDACTED for _ in redacted[key]]
 
     return redacted

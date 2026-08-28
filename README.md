@@ -724,19 +724,40 @@ resolve paths differently, and that difference is exactly where `pact_secret` is
   such as a plain-text or urlencoded-looking request body — raises instead of silently doing
   nothing. See the invariant below.
 
-`$` means **the whole body**, for both keys, on either side of a request or response — including a
-scalar or plain-text body. For `pact_volatile` that installs a single `type` match on the whole
-value (rarely useful — two same-shaped-but-different objects both "pass"). For `pact_secret` it
-replaces the entire body with `[REDACTED]`, which is the only way to protect a request body with no
-navigable structure to redact a single field out of (a raw urlencoded string, for instance — there
-is no partial-redaction available for that shape; the whole body goes, or none of it does).
+`$` means **the whole response body** — including a scalar or plain-text response. For
+`pact_volatile` that installs a single `type` match on the whole value (rarely useful — two
+same-shaped-but-different objects both "pass"). For `pact_secret` it replaces the entire response
+body with `[REDACTED]`.
+
+**There is no request-side equivalent.** `$request` on its own names no field and raises, exactly
+like a bare `$query` — only `$request.field`/`$request[0]`-style paths are valid, and even those
+still need something navigable to reach into. This means **a raw urlencoded or plain-text request
+body cannot be redacted by `pact_secret` at all — not one field, and not the whole thing** (there is
+no whole-request-body fallback to reach for): a field path against it resolves zero leaves and
+raises, per the invariant below. If your suite writes an OAuth-style body as a literal `body:`
+string, switch that field to [`form:`](#testshttpform-optional) instead — a form body records as a
+dict (`HttpTestFormBody` builds `{"grant_type": ..., "refresh_token": ...}`, never a raw string), so
+`$request.refresh_token` redacts it correctly:
+
+```yaml
+  - name: refresh token via form
+    method: POST
+    endpoint: /auth/refresh
+    form:
+      grant_type: refresh_token
+      refresh_token: "{{ storedResult.refreshToken }}"
+    status: 200
+    pact: contracts/auth.json
+    pact_secret:
+      - "$request.refresh_token"
+```
 
 Each entry targets one of three places, by prefix:
 
 | Prefix | Target |
 |--------|--------|
-| *(none)* — `$.field`, `$[0]`, `$[*]`, `$` | The response body |
-| `$request.field`, `$request` | The request body |
+| *(none)* — `$.field`, `$[0]`, `$[*]`, `$` | The response body — `$` alone means the whole thing |
+| `$request.field`, `$request[0]` | The request body, field-level only — a bare `$request` raises |
 | `$query.field` | One query parameter — every one of its values, if the parameter repeats |
 
 A request body value:
@@ -787,10 +808,12 @@ A query parameter, redacted the same way as a request body value:
 For every `pact_secret` path, **either its value is absent from the written contract, or recording
 fails with an error — there is no third outcome.** In particular:
 
-- A path matching zero leaves raises, naming the path and the recorded body it was matched against.
-  This includes a genuinely-optional field that just isn't present on this particular response —
-  there is no opt-out; if a field is sometimes absent, either always populate it in the fixture data
-  the suite records against, or don't declare it secret on the interactions where it's missing.
+- A path matching zero leaves raises, naming the path and the **shape** of the body it was matched
+  against — the available keys, or a list's length — never the body's actual values, so one
+  misspelled path can't itself dump every sibling secret to the terminal or CI logs. This includes a
+  genuinely-optional field that just isn't present on this particular response — there is no
+  opt-out; if a field is sometimes absent, either always populate it in the fixture data the suite
+  records against, or don't declare it secret on the interactions where it's missing.
 - An unrecognised target raises rather than silently doing nothing: a misspelled prefix
   (`$requst.refresh_token`), a dangling prefix with nothing after it (`$.`, `$request.`), a bare
   `$request`/`$query` naming no field, or a well-formed `$request`/`$query` entry written under

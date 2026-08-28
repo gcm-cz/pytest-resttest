@@ -446,6 +446,33 @@ async def test_dotted_literal_key_always_raises(tmp_path: Path) -> None:
         await _run(_suite([test]), {"pact_record": True, "suite_dir": tmp_path})
 
 
+@pytest.mark.asyncio
+async def test_secret_error_message_never_prints_values(tmp_path: Path) -> None:
+    """A typo'd pact_secret path names the available keys, never a value.
+
+    One misspelled path must not dump every sibling secret in the body/query to the terminal and
+    CI logs -- the whole point of pact_secret is to keep exactly this kind of value out of places
+    like that. The message still names the real key, so a typo stays diagnosable.
+    """
+    body_test = _refresh_test(pact_secret=["$request.refresh_tokn"])
+    with pytest.raises(AssertionError) as body_excinfo:
+        await _run(_suite([body_test]), {"pact_record": True, "suite_dir": tmp_path})
+
+    body_message = str(body_excinfo.value)
+    assert "super-secret-value" not in body_message
+    assert "refresh_token" in body_message
+
+    query_test = _product_test(
+        query={"access_token": "super-secret-query-value"}, pact_secret=["$query.acces_token"]
+    )
+    with pytest.raises(AssertionError) as query_excinfo:
+        await _run(_suite([query_test]), {"pact_record": True, "suite_dir": tmp_path})
+
+    query_message = str(query_excinfo.value)
+    assert "super-secret-query-value" not in query_message
+    assert "access_token" in query_message
+
+
 # --- table-driven adversarial matrix -----------------------------------------------------------
 #
 # Attacks the pact_secret invariant directly: for every declared path x target x body shape below,
