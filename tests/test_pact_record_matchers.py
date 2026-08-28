@@ -2,11 +2,31 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
+
+import pytest
 
 from pytest_resttest.test_types.pact.record import IDEMPOTENT_METHODS, select_matchers
 
 TYPE_RULE: dict[str, Any] = {"matchers": [{"match": "type"}]}
+
+# Values the recorder must classify as a date or datetime and emit a regex matcher for.
+DATETIME_VALUES = [
+    "2026-08-28T04:58:41",  # whole-second datetime
+    "2026-08-28T04:58:41.547191",  # fractional seconds
+    "2026-08-28T04:58:41.547191Z",  # fractional seconds + Z -- the bug report's exact case
+    "2026-08-28T04:58:41Z",  # whole seconds + Z
+    "2026-08-28T04:58:41+02:00",  # offset timezone
+    "2026-08-28 04:58:41",  # space separator instead of T
+    "2026-08-28",  # plain date
+]
+
+# Values that must NOT be classified as a date/datetime and so stay plain equality.
+NON_DATETIME_VALUES = [
+    "20260828045841",
+    "not a date",
+]
 
 
 def test_plain_values_get_no_rules() -> None:
@@ -96,3 +116,34 @@ def test_probe_shape_mismatch_falls_back_to_heuristics() -> None:
 def test_idempotent_methods_constant() -> None:
     """Only GET and HEAD are treated as safe to issue twice."""
     assert IDEMPOTENT_METHODS == frozenset({"GET", "HEAD"})
+
+
+@pytest.mark.parametrize("value", DATETIME_VALUES)
+def test_datetime_variants_get_regex_matcher(value: str) -> None:
+    """Every ISO-8601 date/datetime shape -- fractional seconds, Z, offset, space separator --
+    is classified and records a regex matcher, not equality."""
+    rules = select_matchers({"created_at": value}, None, [])
+    assert rules["$.created_at"]["matchers"][0]["match"] == "regex"
+
+
+@pytest.mark.parametrize("value", NON_DATETIME_VALUES)
+def test_non_datetime_strings_stay_equality(value: str) -> None:
+    """A digit string with no date-like separators, or an unrelated string, is not a date."""
+    assert select_matchers({"code": value}, None, []) == {}
+
+
+@pytest.mark.parametrize("value", DATETIME_VALUES)
+def test_emitted_regex_matches_the_recorded_value(value: str) -> None:
+    """
+    The binding invariant: any value the recorder classifies as a date/datetime must itself
+    satisfy the regex it emits, under the same ``fullmatch`` semantics verification uses.
+
+    This is the test that would have caught the original bug -- the recorder classified a
+    fractional-second, Z-suffixed timestamp as a datetime (via a prefix ``re.match``) while
+    emitting a pattern with no fractional-seconds or timezone support, so the very value just
+    recorded failed verification (``re.fullmatch``) on the next run.
+    """
+    rules = select_matchers({"created_at": value}, None, [])
+    matcher = rules["$.created_at"]["matchers"][0]
+    assert matcher["match"] == "regex"
+    assert re.fullmatch(matcher["regex"], value), f"{value!r} does not fullmatch its own emitted regex {matcher['regex']!r}"

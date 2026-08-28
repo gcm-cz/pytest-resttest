@@ -25,7 +25,7 @@ IDEMPOTENT_METHODS = frozenset({"GET", "HEAD"})
 TYPE_MATCHER: dict[str, Any] = {"match": "type"}
 
 DATE_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
-DATETIME_PATTERN = r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}"
+DATETIME_PATTERN = r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$"
 
 _DATE_RE = re.compile(DATE_PATTERN)
 _DATETIME_RE = re.compile(DATETIME_PATTERN)
@@ -42,9 +42,9 @@ def _date_matcher(value: Any) -> dict[str, Any] | None:
     """Return a regex matcher for an ISO-8601 date/datetime string, else None."""
     if not isinstance(value, str):
         return None
-    if _DATETIME_RE.match(value):
+    if _DATETIME_RE.fullmatch(value):
         return {"match": "regex", "regex": DATETIME_PATTERN}
-    if _DATE_RE.match(value):
+    if _DATE_RE.fullmatch(value):
         return {"match": "regex", "regex": DATE_PATTERN}
     return None
 
