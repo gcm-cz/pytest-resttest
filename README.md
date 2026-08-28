@@ -689,6 +689,33 @@ Paths use Pact's JSONPath subset:
 Recording collapses array paths to `[*]` automatically, so a rule written for one element covers all
 of them and the contract keeps working when the list grows.
 
+##### Redacting request values
+
+A path is unprefixed by default and targets the **response**, as above. Prefix it with `$request`
+to target the **request body** instead. There the semantics are different: a response path installs
+a matcher, but a request path **redacts** — the matched value is replaced with a placeholder
+(`[REDACTED]`) in what gets written, because [nothing ever reads the recorded request back to match
+against it](#whats-recorded-on-the-request-side), so a matcher there would be inert.
+
+This is how you keep a secret — a refresh token, a password, an API key — out of a committed
+contract when the test that sends it is itself annotated for recording:
+
+```yaml
+  - name: refresh token
+    method: POST
+    endpoint: /auth/refresh
+    json:
+      refresh_token: "{{ storedResult.refreshToken }}"
+    status: 200
+    pact: contracts/auth.json
+    pact_volatile:
+      - "$request.refresh_token"
+```
+
+The recorded request's `body.refresh_token` is `"[REDACTED]"`; the real value of
+`storedResult.refreshToken` at record time does not appear anywhere in the file. A `$request` path
+with no match in a given request is a no-op, exactly like an unmatched response-side path.
+
 ### `tests::dbQuery`
 
 Execute a database query and check the result.
@@ -913,8 +940,13 @@ tests/test_products.yaml
 
 #### Limitations
 
-- **No redaction.** The response is recorded verbatim, and contracts are committed. Record only
-  against synthetic test data — a recorder pointed at a real dataset will commit whatever it saw.
+- **No redaction by default, on either side.** The response is always recorded verbatim — there is
+  no way to redact it. The request is recorded verbatim too, unless you declare a field
+  [`$request`-prefixed volatile](#redacting-request-values); anything you don't declare is
+  committed as sent. A suite that records a login, token refresh, or similar endpoint **will commit
+  that request body — credentials included — unless the sensitive field is declared volatile.**
+  Record only against synthetic test data regardless; declaring a field volatile keeps it out of the
+  file, it doesn't make recording against real data safe.
 - **The probe is opt-in**, so volatility is guessed by default. The failure message above makes that
   self-diagnosing, but does not eliminate it.
 - **The probe assumes the provider is stable between two calls.** A value that changes on a schedule

@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from pytest_resttest.test_types.pact.matching import parse_path, resolve_paths
 from pytest_resttest.test_types.pact.models import (
     PactContract,
     PactInteraction,
@@ -23,6 +25,17 @@ RECORD_OPTION = "--pact-record"
 IDEMPOTENT_METHODS = frozenset({"GET", "HEAD"})
 
 TYPE_MATCHER: dict[str, Any] = {"match": "type"}
+
+REQUEST_PATH_PREFIX = "$request"
+"""
+A ``pact_volatile`` entry prefixed this way targets the request body instead of the response.
+
+``$request.refresh_token`` redacts the request; ``$.access_token`` (or any other path) type-matches
+the response, as before -- one list, two targets, distinguished by prefix.
+"""
+
+REDACTED = "[REDACTED]"
+"""Placeholder a request-targeting volatile path's value is replaced with when recorded."""
 
 DATE_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
 DATETIME_PATTERN = r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$"
@@ -98,7 +111,9 @@ def select_matchers(
     Args:
         body: The recorded response body.
         probe_body: A second response body from an identical request, or None if not probed.
-        volatile_paths: JSONPaths the author has declared volatile; these always win.
+        volatile_paths: JSONPaths the author has declared volatile; these always win. Entries
+            prefixed ``$request`` target the request instead and are ignored here -- see
+            ``redact_request_body``.
 
     Returns:
         The ``body`` section of a v3 ``matchingRules`` object.
@@ -107,9 +122,54 @@ def select_matchers(
     _walk(body, probe_body if probe_body is not None else _MISSING, "$", "", out)
 
     for path in volatile_paths:
+        if path.startswith(REQUEST_PATH_PREFIX):
+            continue
         out[path] = {"matchers": [dict(TYPE_MATCHER)]}
 
     return out
+
+
+def _set_path(data: Any, tokens: list[str | int], value: Any) -> None:
+    """Set the leaf navigated by ``tokens`` (as returned by ``resolve_paths``, so always concrete)."""
+    node = data
+    for token in tokens[:-1]:
+        node = node[token]
+    node[tokens[-1]] = value
+
+
+def redact_request_body(body: Any, volatile_paths: Sequence[str]) -> Any:
+    """
+    Replace every value matched by a ``$request``-prefixed volatile path with a placeholder.
+
+    Unlike the response, the request carries no matching rules -- ``_pact_verify`` never reads
+    ``interaction.request`` at all, so a matcher there would be inert. Redaction removes the value
+    from what gets written instead: the secret must be absent from the file, not merely unasserted.
+
+    A path with no match in this particular body is a no-op, same as an unmatched response-side
+    volatile path.
+
+    Args:
+        body: The request body as it would otherwise be recorded.
+        volatile_paths: The suite's full ``pact_volatile`` list; entries not prefixed ``$request``
+            are ignored here (they target the response -- see ``select_matchers``).
+
+    Returns:
+        A copy of ``body`` with matched leaves replaced by ``REDACTED``, or ``body`` unchanged if
+        nothing applies.
+    """
+    request_paths = [path for path in volatile_paths if path.startswith(REQUEST_PATH_PREFIX)]
+    if not request_paths or body is None:
+        return body
+
+    redacted = copy.deepcopy(body)
+    for path in request_paths:
+        relative = "$" + path[len(REQUEST_PATH_PREFIX) :]
+        for absolute_path, _ in resolve_paths(redacted, parse_path(relative)):
+            tokens = parse_path(absolute_path)
+            if tokens:
+                _set_path(redacted, tokens, REDACTED)
+
+    return redacted
 
 
 PACT_SPECIFICATION_VERSION = "3.0.0"

@@ -806,7 +806,11 @@ class HttpTestBase(BaseTest):
         # Imported here: test_types/__init__ imports `http` before `pact`, and pact.contract
         # imports HttpTestBase, so a module-level import would be circular.
         from pytest_resttest.test_types.pact.models import PactRequest, PactResponse  # noqa: PLC0415
-        from pytest_resttest.test_types.pact.record import record_interaction, select_matchers  # noqa: PLC0415
+        from pytest_resttest.test_types.pact.record import (  # noqa: PLC0415
+            record_interaction,
+            redact_request_body,
+            select_matchers,
+        )
 
         path = self._pact_path(context)
         if path is None:
@@ -827,7 +831,7 @@ class HttpTestBase(BaseTest):
                 method=str(request_args.get("method", self.method)).upper(),
                 path=str(request_args.get("url", self.endpoint)),
                 query=_recordable_query(request_args),
-                body=_recordable_request_body(request_args),
+                body=redact_request_body(_recordable_request_body(request_args), self.pact_volatile),
             ),
             PactResponse(
                 status=resp.status_code,

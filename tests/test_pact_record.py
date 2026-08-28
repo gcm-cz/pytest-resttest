@@ -17,6 +17,7 @@ from pytest_resttest.models.pact import PactMeta
 from pytest_resttest.test_types.http.json import HttpTestJsonBody
 from pytest_resttest.test_types.http.plain import HttpTestPlainBody
 from pytest_resttest.test_types.pact.models import PactContract
+from pytest_resttest.test_types.pact.record import REDACTED
 
 app = FastAPI()
 
@@ -150,6 +151,68 @@ async def test_record_captures_json_body(tmp_path: Path) -> None:
 
     request = _contract(tmp_path, "orders.json").interactions[0].request
     assert request.body == {"item": "widget", "quantity": 2}
+
+
+def _refresh_test(**extra: Any) -> HttpTestJsonBody:
+    return HttpTestJsonBody.model_validate(
+        {
+            "name": "refresh token",
+            "method": "POST",
+            "endpoint": "/orders",
+            "json": {"refresh_token": "super-secret-value", "item": "widget"},
+            "status": 200,
+            "pact": "contracts/orders.json",
+            **extra,
+        }
+    )
+
+
+@pytest.mark.asyncio
+async def test_request_volatile_path_redacts_secret(tmp_path: Path) -> None:
+    """A `$request`-prefixed volatile path replaces the value, and the secret is nowhere in the file."""
+    await _run(
+        _suite([_refresh_test(pact_volatile=["$request.refresh_token"])]),
+        {"pact_record": True, "suite_dir": tmp_path},
+    )
+
+    contract_path = tmp_path / "contracts" / "orders.json"
+    assert "super-secret-value" not in contract_path.read_text()
+
+    request = _contract(tmp_path, "orders.json").interactions[0].request
+    assert request.body == {"refresh_token": REDACTED, "item": "widget"}
+
+
+@pytest.mark.asyncio
+async def test_request_volatile_path_absent_is_noop(tmp_path: Path) -> None:
+    """A declared `$request` path that doesn't appear in this body changes nothing."""
+    test = HttpTestJsonBody.model_validate(
+        {
+            "name": "create order",
+            "method": "POST",
+            "endpoint": "/orders",
+            "json": {"item": "widget", "quantity": 2},
+            "status": 200,
+            "pact": "contracts/orders.json",
+            "pact_volatile": ["$request.refresh_token"],
+        }
+    )
+    await _run(_suite([test]), {"pact_record": True, "suite_dir": tmp_path})
+
+    request = _contract(tmp_path, "orders.json").interactions[0].request
+    assert request.body == {"item": "widget", "quantity": 2}
+
+
+@pytest.mark.asyncio
+async def test_response_matcher_unaffected_by_request_volatile_path(tmp_path: Path) -> None:
+    """A response-targeting entry still installs a type matcher; a `$request` entry in the same
+    list does not leak into the response's matching rules.
+    """
+    test = _product_test(pact_volatile=["$.display", "$request.refresh_token"])
+    await _run(_suite([test]), {"pact_record": True, "suite_dir": tmp_path})
+
+    rules = (_contract(tmp_path).interactions[0].response.matchingRules or {})["body"]
+    assert rules["$.display"] == {"matchers": [{"match": "type"}]}
+    assert "$request.refresh_token" not in rules
 
 
 _MUTABLE: dict[str, Any] = {"id": 1, "display": "badge"}
