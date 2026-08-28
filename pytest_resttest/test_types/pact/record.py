@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from pytest_resttest.models.exceptions import RestAssertionError
 from pytest_resttest.test_types.pact.matching import parse_path, resolve_paths
 from pytest_resttest.test_types.pact.models import (
     PactContract,
@@ -27,15 +28,15 @@ IDEMPOTENT_METHODS = frozenset({"GET", "HEAD"})
 TYPE_MATCHER: dict[str, Any] = {"match": "type"}
 
 REQUEST_PATH_PREFIX = "$request"
-"""
-A ``pact_volatile`` entry prefixed this way targets the request body instead of the response.
+"""A ``pact_secret``/``pact_volatile`` entry prefixed this way targets the request body."""
 
-``$request.refresh_token`` redacts the request; ``$.access_token`` (or any other path) type-matches
-the response, as before -- one list, two targets, distinguished by prefix.
-"""
+QUERY_PATH_PREFIX = "$query"
+"""A ``pact_secret`` entry prefixed this way targets one query parameter."""
 
 REDACTED = "[REDACTED]"
-"""Placeholder a request-targeting volatile path's value is replaced with when recorded."""
+"""Placeholder a ``pact_secret`` path's value is replaced with when recorded."""
+
+_QUERY_KEY_RE = re.compile(r"^\.([^.\[]+)$")
 
 DATE_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
 DATETIME_PATTERN = r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$"
@@ -44,6 +45,88 @@ _DATE_RE = re.compile(DATE_PATTERN)
 _DATETIME_RE = re.compile(DATETIME_PATTERN)
 
 _MISSING = object()
+
+
+def _classify_target(path: str) -> tuple[str, str]:
+    """
+    Classify one ``pact_volatile``/``pact_secret`` entry by its target.
+
+    Returns ``(kind, remainder)``: ``kind`` is ``"response"``, ``"request"``, or ``"query"``; for
+    ``"response"`` ``remainder`` is ``path`` itself, for the others it is the part after the prefix
+    (still starting with ``.`` or ``[``).
+
+    Raises:
+        RestAssertionError: ``path`` is neither a plain response JSONPath (``$``, ``$.field``,
+            ``$[0]``, ...) nor a well-formed ``$request``/``$query`` target. A misspelled or
+            otherwise unrecognised prefix must fail loudly rather than silently do nothing --
+            recorded as a no-op it would look like the value was protected when it was not.
+    """
+    if path == "$" or path.startswith(("$.", "$[")):
+        return "response", path
+
+    for prefix, kind in ((REQUEST_PATH_PREFIX, "request"), (QUERY_PATH_PREFIX, "query")):
+        if path == prefix:
+            raise RestAssertionError(f"{path!r} names no field -- use e.g. {prefix}.field, not bare {prefix!r}.")
+        if path.startswith((f"{prefix}.", f"{prefix}[")):
+            return kind, path[len(prefix) :]
+
+    raise RestAssertionError(
+        f"Unrecognised pact target {path!r}. Use a plain response path ($.field, $[0], $[*], ...), "
+        f"a {REQUEST_PATH_PREFIX}.field request path, or a {QUERY_PATH_PREFIX}.field query path."
+    )
+
+
+def validate_volatile_paths(paths: Sequence[str]) -> None:
+    """
+    Validate that every ``pact_volatile`` entry targets the response.
+
+    ``pact_volatile`` always records the real value -- there is no request/query counterpart to
+    redact, so a ``$request``/``$query`` entry here could only ever be a mistake (most likely
+    intended for ``pact_secret``). Raising here turns that mistake into a loud failure instead of a
+    silent no-op.
+
+    Raises:
+        RestAssertionError: An entry is malformed, or targets the request or query.
+    """
+    for path in paths:
+        kind, _ = _classify_target(path)
+        if kind != "response":
+            raise RestAssertionError(
+                f"pact_volatile only targets the response body; {path!r} targets the {kind}. "
+                f"Use pact_secret to redact a {kind} value."
+            )
+
+
+def split_secret_paths(paths: Sequence[str]) -> tuple[list[str], list[str], list[str]]:
+    """
+    Classify ``pact_secret`` entries by target.
+
+    Returns:
+        ``(response_paths, request_paths, query_keys)``. ``response_paths``/``request_paths`` are
+        plain JSONPaths ready for ``parse_path``/``resolve_paths``. ``query_keys`` are bare query
+        parameter names (query has no nested structure to navigate).
+
+    Raises:
+        RestAssertionError: An entry is malformed (see ``_classify_target``), or a ``$query`` entry
+            names more than a single parameter (query values have no nested structure).
+    """
+    response: list[str] = []
+    request: list[str] = []
+    query: list[str] = []
+
+    for path in paths:
+        kind, remainder = _classify_target(path)
+        if kind == "response":
+            response.append(remainder)
+        elif kind == "request":
+            request.append(f"${remainder}")
+        else:
+            match = _QUERY_KEY_RE.fullmatch(remainder)
+            if not match:
+                raise RestAssertionError(f"{path!r}: a {QUERY_PATH_PREFIX} target must be a single parameter name.")
+            query.append(match.group(1))
+
+    return response, request, query
 
 
 def _is_id_key(key: str, value: Any) -> bool:
@@ -97,13 +180,14 @@ def select_matchers(
     body: Any,
     probe_body: Any | None,
     volatile_paths: Sequence[str],
+    secret_paths: Sequence[str] = (),
 ) -> dict[str, Any]:
     """
     Choose Pact matchers for a recorded response body.
 
-    Precedence per leaf: explicit ``volatile_paths``; then a difference between ``body`` and
-    ``probe_body``; then integer id-like key names and ISO-8601 date/datetime strings; otherwise
-    no rule at all, meaning the value is asserted by equality.
+    Precedence per leaf: explicit ``volatile_paths``/``secret_paths``; then a difference between
+    ``body`` and ``probe_body``; then integer id-like key names and ISO-8601 date/datetime strings;
+    otherwise no rule at all, meaning the value is asserted by equality.
 
     Paths traversing a list collapse to ``[*]``, so one rule covers every element and the contract
     survives the list growing.
@@ -111,9 +195,12 @@ def select_matchers(
     Args:
         body: The recorded response body.
         probe_body: A second response body from an identical request, or None if not probed.
-        volatile_paths: JSONPaths the author has declared volatile; these always win. Entries
-            prefixed ``$request`` target the request instead and are ignored here -- see
-            ``redact_request_body``.
+        volatile_paths: Response JSONPaths the author has declared volatile; these always win.
+            Callers must pass only response-targeting paths -- see ``validate_volatile_paths``.
+        secret_paths: Response JSONPaths the author has declared secret (see
+            ``split_secret_paths``). A ``pact_secret`` response leaf is both redacted (by the
+            caller, via ``redact_body``) and type-matched here -- the matcher is what keeps
+            verification passing once the recorded value is a placeholder instead of the real one.
 
     Returns:
         The ``body`` section of a v3 ``matchingRules`` object.
@@ -121,9 +208,7 @@ def select_matchers(
     out: dict[str, dict[str, Any]] = {}
     _walk(body, probe_body if probe_body is not None else _MISSING, "$", "", out)
 
-    for path in volatile_paths:
-        if path.startswith(REQUEST_PATH_PREFIX):
-            continue
+    for path in (*volatile_paths, *secret_paths):
         out[path] = {"matchers": [dict(TYPE_MATCHER)]}
 
     return out
@@ -137,37 +222,64 @@ def _set_path(data: Any, tokens: list[str | int], value: Any) -> None:
     node[tokens[-1]] = value
 
 
-def redact_request_body(body: Any, volatile_paths: Sequence[str]) -> Any:
+def redact_body(body: Any, paths: Sequence[str]) -> Any:
     """
-    Replace every value matched by a ``$request``-prefixed volatile path with a placeholder.
+    Replace every value matched by one of ``paths`` (plain JSONPaths, no target prefix) with
+    ``REDACTED``. Used for both the response body and the request body -- both are arbitrary JSON,
+    so the same navigation applies to either.
 
-    Unlike the response, the request carries no matching rules -- ``_pact_verify`` never reads
-    ``interaction.request`` at all, so a matcher there would be inert. Redaction removes the value
-    from what gets written instead: the secret must be absent from the file, not merely unasserted.
-
-    A path with no match in this particular body is a no-op, same as an unmatched response-side
-    volatile path.
+    A path with no match in this particular body is a no-op: nothing is added or raised, so a field
+    that only sometimes appears (or a typo caught earlier by ``_classify_target``, which this
+    function never sees) behaves the same as any other unmatched leaf.
 
     Args:
-        body: The request body as it would otherwise be recorded.
-        volatile_paths: The suite's full ``pact_volatile`` list; entries not prefixed ``$request``
-            are ignored here (they target the response -- see ``select_matchers``).
+        body: The body as it would otherwise be recorded.
+        paths: Already-classified, prefix-stripped JSONPaths (from ``split_secret_paths``).
 
     Returns:
         A copy of ``body`` with matched leaves replaced by ``REDACTED``, or ``body`` unchanged if
-        nothing applies.
+        ``paths`` is empty or ``body`` is None.
     """
-    request_paths = [path for path in volatile_paths if path.startswith(REQUEST_PATH_PREFIX)]
-    if not request_paths or body is None:
+    if not paths or body is None:
         return body
 
     redacted = copy.deepcopy(body)
-    for path in request_paths:
-        relative = "$" + path[len(REQUEST_PATH_PREFIX) :]
-        for absolute_path, _ in resolve_paths(redacted, parse_path(relative)):
+    for path in paths:
+        for absolute_path, _ in resolve_paths(redacted, parse_path(path)):
             tokens = parse_path(absolute_path)
             if tokens:
                 _set_path(redacted, tokens, REDACTED)
+
+    return redacted
+
+
+def redact_query(query: dict[str, list[str]] | str | None, keys: Sequence[str]) -> dict[str, list[str]] | str | None:
+    """
+    Replace every value of each query parameter named in ``keys`` with ``REDACTED``.
+
+    Query parameters are a flat ``name -> [values]`` mapping (see ``PactRequest.query``), never
+    nested JSON, so this redacts by key rather than by ``resolve_paths``/``parse_path`` navigation --
+    each matched value is replaced individually so the list shape (and therefore the field's
+    declared type) is preserved, rather than collapsing the whole entry to a bare string.
+
+    A key absent from this particular request's query is a no-op, same as ``redact_body``.
+
+    Args:
+        query: The query as it would otherwise be recorded.
+        keys: Bare parameter names (from ``split_secret_paths``).
+
+    Returns:
+        A copy of ``query`` with matched parameters' values replaced by ``REDACTED``, or ``query``
+        unchanged if ``keys`` is empty, ``query`` is None, or ``query`` is a raw string (which has
+        no per-parameter structure to redact into).
+    """
+    if not keys or not isinstance(query, dict):
+        return query
+
+    redacted = dict(query)
+    for key in keys:
+        if key in redacted:
+            redacted[key] = [REDACTED for _ in redacted[key]]
 
     return redacted
 

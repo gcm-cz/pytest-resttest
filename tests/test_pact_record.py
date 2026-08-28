@@ -34,6 +34,12 @@ async def create_order() -> JSONResponse:
     return JSONResponse({"id": 1, "status": "accepted"})
 
 
+@app.get("/session")
+async def get_session() -> JSONResponse:
+    """Return a response body containing a value that must never be committed."""
+    return JSONResponse({"token": "super-secret-response-token", "user": "alice"})
+
+
 def _suite(tests: list[Any]) -> Suite:
     return Suite(
         name="pact-record",
@@ -168,10 +174,10 @@ def _refresh_test(**extra: Any) -> HttpTestJsonBody:
 
 
 @pytest.mark.asyncio
-async def test_request_volatile_path_redacts_secret(tmp_path: Path) -> None:
-    """A `$request`-prefixed volatile path replaces the value, and the secret is nowhere in the file."""
+async def test_pact_secret_request_path_redacts_secret(tmp_path: Path) -> None:
+    """A `$request`-prefixed pact_secret path replaces the value; the secret is nowhere in the file."""
     await _run(
-        _suite([_refresh_test(pact_volatile=["$request.refresh_token"])]),
+        _suite([_refresh_test(pact_secret=["$request.refresh_token"])]),
         {"pact_record": True, "suite_dir": tmp_path},
     )
 
@@ -183,8 +189,8 @@ async def test_request_volatile_path_redacts_secret(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_request_volatile_path_absent_is_noop(tmp_path: Path) -> None:
-    """A declared `$request` path that doesn't appear in this body changes nothing."""
+async def test_pact_secret_request_path_absent_is_noop(tmp_path: Path) -> None:
+    """A declared `$request` pact_secret path that doesn't appear in this body changes nothing."""
     test = HttpTestJsonBody.model_validate(
         {
             "name": "create order",
@@ -193,7 +199,7 @@ async def test_request_volatile_path_absent_is_noop(tmp_path: Path) -> None:
             "json": {"item": "widget", "quantity": 2},
             "status": 200,
             "pact": "contracts/orders.json",
-            "pact_volatile": ["$request.refresh_token"],
+            "pact_secret": ["$request.refresh_token"],
         }
     )
     await _run(_suite([test]), {"pact_record": True, "suite_dir": tmp_path})
@@ -203,16 +209,91 @@ async def test_request_volatile_path_absent_is_noop(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_response_matcher_unaffected_by_request_volatile_path(tmp_path: Path) -> None:
-    """A response-targeting entry still installs a type matcher; a `$request` entry in the same
-    list does not leak into the response's matching rules.
+async def test_pact_volatile_response_path_still_records_real_value(tmp_path: Path) -> None:
+    """pact_volatile is unchanged: the real value is recorded, and a type matcher is installed.
+
+    This is the regression that would break a downstream fixture reading a volatile response value.
     """
-    test = _product_test(pact_volatile=["$.display", "$request.refresh_token"])
+    await _run(_suite([_product_test(pact_volatile=["$.display"])]), {"pact_record": True, "suite_dir": tmp_path})
+
+    interaction = _contract(tmp_path).interactions[0]
+    assert interaction.response.body == {"id": 1, "name": "Widget", "display": "badge"}
+
+    rules = (interaction.response.matchingRules or {})["body"]
+    assert rules["$.display"] == {"matchers": [{"match": "type"}]}
+
+
+def _session_test(**extra: Any) -> HttpTestPlainBody:
+    return HttpTestPlainBody.model_validate(
+        {
+            "name": "get session",
+            "method": "GET",
+            "endpoint": "/session",
+            "status": 200,
+            "pact": "contracts/session.json",
+            **extra,
+        }
+    )
+
+
+@pytest.mark.asyncio
+async def test_pact_secret_response_path_redacts_and_verifies(tmp_path: Path) -> None:
+    """A pact_secret response path is absent from the file, and the interaction still verifies.
+
+    Verifying proves the installed type matcher, not just the redaction: without it a later run
+    would compare the real "super-secret-response-token" against the stored placeholder and fail.
+    """
+    suite = _suite([_session_test(pact_secret=["$.token"])])
+    await _run(suite, {"pact_record": True, "suite_dir": tmp_path})
+
+    contract_path = tmp_path / "contracts" / "session.json"
+    assert "super-secret-response-token" not in contract_path.read_text()
+
+    # The real value only ever existed in this run's live response; verification replays that
+    # response and compares it against the stored placeholder -- passing here is what proves the
+    # matcher, not just the redaction, actually made it into the contract.
+    await _run(suite, {"pact_record": False, "suite_dir": tmp_path})
+
+
+@pytest.mark.asyncio
+async def test_pact_secret_query_path_redacts(tmp_path: Path) -> None:
+    """A pact_secret `$query` path replaces the query value; the secret is nowhere in the file."""
+    test = _product_test(
+        query={"access_token": "super-secret-query-value"},
+        pact_secret=["$query.access_token"],
+    )
     await _run(_suite([test]), {"pact_record": True, "suite_dir": tmp_path})
 
-    rules = (_contract(tmp_path).interactions[0].response.matchingRules or {})["body"]
-    assert rules["$.display"] == {"matchers": [{"match": "type"}]}
-    assert "$request.refresh_token" not in rules
+    contract_path = tmp_path / "contracts" / "products.json"
+    assert "super-secret-query-value" not in contract_path.read_text()
+
+    request = _contract(tmp_path).interactions[0].request
+    assert request.query == {"access_token": [REDACTED]}
+
+
+@pytest.mark.asyncio
+async def test_malformed_pact_target_raises(tmp_path: Path) -> None:
+    """An unrecognised prefix -- here a typo'd `$request` -- raises, naming the bad path.
+
+    Nothing is written: silently no-opping here would leave the author believing the secret above
+    it is protected when it is not.
+    """
+    test = _refresh_test(pact_secret=["$requst.refresh_token"])
+    with pytest.raises(AssertionError) as excinfo:
+        await _run(_suite([test]), {"pact_record": True, "suite_dir": tmp_path})
+
+    assert "$requst.refresh_token" in str(excinfo.value)
+    assert list(tmp_path.rglob("*.json")) == []
+
+
+@pytest.mark.asyncio
+async def test_request_target_in_pact_volatile_raises(tmp_path: Path) -> None:
+    """A well-formed `$request` path in pact_volatile raises -- that target belongs to pact_secret."""
+    test = _refresh_test(pact_volatile=["$request.refresh_token"])
+    with pytest.raises(AssertionError) as excinfo:
+        await _run(_suite([test]), {"pact_record": True, "suite_dir": tmp_path})
+
+    assert "$request.refresh_token" in str(excinfo.value)
 
 
 _MUTABLE: dict[str, Any] = {"id": 1, "display": "badge"}

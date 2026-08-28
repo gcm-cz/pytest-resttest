@@ -663,6 +663,11 @@ heuristics conclude. Use it when you know a value varies but cannot or do not wa
 for example on a `POST`, or for a value that only changes occasionally (a clock rolling over to the
 next minute) and so may look stable across two calls.
 
+Targets the **response** only, and always records the real value alongside the matcher — a
+downstream fixture can read it. For a value that must not be committed at all, even redacted-away,
+use [`pact_secret`](#testshttppact_secret-optional) instead; an entry here that targets the request
+body or query raises rather than silently doing nothing (see `pact_secret`'s last paragraph).
+
 Paths use Pact's JSONPath subset:
 
 | Syntax | Meaning |
@@ -689,16 +694,30 @@ Paths use Pact's JSONPath subset:
 Recording collapses array paths to `[*]` automatically, so a rule written for one element covers all
 of them and the contract keeps working when the list grows.
 
-##### Redacting request values
+#### `tests::http:pact_secret` (optional)
 
-A path is unprefixed by default and targets the **response**, as above. Prefix it with `$request`
-to target the **request body** instead. There the semantics are different: a response path installs
-a matcher, but a request path **redacts** — the matched value is replaced with a placeholder
-(`[REDACTED]`) in what gets written, because [nothing ever reads the recorded request back to match
-against it](#whats-recorded-on-the-request-side), so a matcher there would be inert.
+Like `pact_volatile`, but for a value that must never be committed at all — a token, a password, an
+API key. Where `pact_volatile` keeps the real value and only relaxes how strictly it's compared,
+`pact_secret` **replaces** the value with a placeholder (`[REDACTED]`) in what gets written, and (for
+a response value) also installs a `type` matcher, so the placeholder still verifies against whatever
+the real value turns out to be on a later run — confirmed by actually running verification after
+recording, not merely by asserting the matcher exists.
 
-This is how you keep a secret — a refresh token, a password, an API key — out of a committed
-contract when the test that sends it is itself annotated for recording:
+| | `pact_volatile` | `pact_secret` |
+|---|---|---|
+| Real value | recorded | replaced with `[REDACTED]` |
+| Tolerates the value changing between runs | yes (`type` matcher) | yes, for a response path (`type` matcher); a request/query path is never compared at all |
+| Targets | response only | response, request body, or query parameter |
+
+Each entry targets one of three places, by prefix:
+
+| Prefix | Target |
+|--------|--------|
+| *(none)* — `$.field`, `$[0]`, `$[*]`, ... | The response body, same JSONPath subset as `pact_volatile` |
+| `$request.field` | The request body |
+| `$query.field` | One query parameter — every one of its values, if the parameter repeats |
+
+A request body value:
 
 ```yaml
   - name: refresh token
@@ -708,13 +727,44 @@ contract when the test that sends it is itself annotated for recording:
       refresh_token: "{{ storedResult.refreshToken }}"
     status: 200
     pact: contracts/auth.json
-    pact_volatile:
+    pact_secret:
       - "$request.refresh_token"
 ```
 
 The recorded request's `body.refresh_token` is `"[REDACTED]"`; the real value of
-`storedResult.refreshToken` at record time does not appear anywhere in the file. A `$request` path
-with no match in a given request is a no-op, exactly like an unmatched response-side path.
+`storedResult.refreshToken` at record time does not appear anywhere in the file.
+
+A response value, verified on top of being redacted:
+
+```yaml
+  - name: get session
+    method: GET
+    endpoint: /session
+    status: 200
+    pact: contracts/session.json
+    pact_secret:
+      - "$.token"
+```
+
+A query parameter, redacted the same way as a request body value:
+
+```yaml
+  - name: refresh via query
+    method: GET
+    endpoint: "/auth/refresh?access_token={{ storedResult.accessToken }}"
+    status: 200
+    pact: contracts/auth.json
+    pact_secret:
+      - "$query.access_token"
+```
+
+A `pact_secret`/`pact_volatile` path with no match in a given interaction is a no-op — same as an
+unmatched response-side `pact_volatile` leaf. An entry with an **unrecognised target raises at
+record time instead of silently doing nothing**: a misspelled prefix (`$requst.refresh_token`), a
+bare `$request`/`$query` naming no field, or a well-formed `$request`/`$query` entry written under
+`pact_volatile` (that redaction belongs to `pact_secret`) all fail loudly, naming the bad path —
+because a silently-ignored entry here would look, to the suite's author, exactly like the secret had
+been protected when it had not.
 
 ### `tests::dbQuery`
 
@@ -890,7 +940,9 @@ reviewed. Two rules enforce that:
 Each leaf of the response body is recorded either as an exact value or with a matcher. The first rule
 that applies wins:
 
-1. The path is listed in [`pact_volatile`](#testshttppact_volatile-optional) → `type` matcher.
+1. The path is listed in [`pact_volatile`](#testshttppact_volatile-optional), or is a
+   response-targeting entry in [`pact_secret`](#testshttppact_secret-optional) → `type` matcher (a
+   `pact_secret` value is also redacted before it's written; see `pact_secret` below).
 2. [`pact_probe`](#testshttppact_probe-optional-default-false) is on and the value differed between
    the two probe requests → `type` matcher.
 3. The key is `id` or ends in `_id` **and** its value is an integer → `type` matcher.
@@ -923,8 +975,10 @@ Alongside the response, a recorded interaction captures the request as it was ac
   contract data.
 
 [`pact_volatile`](#testshttppact_volatile-optional) and the matcher heuristics above apply only to
-the **response** body. The request is recorded verbatim with no matching rules of its own, and
-verification never reads it back — it reissues the request from the suite's own live state.
+the **response** body — the query and the request body carry no matching rules of their own, and
+verification never reads either back; it reissues the request from the suite's own live state. By
+default both are recorded verbatim; [`pact_secret`](#testshttppact_secret-optional) redacts a
+specific query parameter or request body value that must not be committed.
 
 #### Contract file layout
 
@@ -940,13 +994,13 @@ tests/test_products.yaml
 
 #### Limitations
 
-- **No redaction by default, on either side.** The response is always recorded verbatim — there is
-  no way to redact it. The request is recorded verbatim too, unless you declare a field
-  [`$request`-prefixed volatile](#redacting-request-values); anything you don't declare is
-  committed as sent. A suite that records a login, token refresh, or similar endpoint **will commit
-  that request body — credentials included — unless the sensitive field is declared volatile.**
-  Record only against synthetic test data regardless; declaring a field volatile keeps it out of the
-  file, it doesn't make recording against real data safe.
+- **No redaction unless you ask for it, anywhere.** The response, the request body, and the query
+  are all recorded verbatim by default; only a field you name in
+  [`pact_secret`](#testshttppact_secret-optional) is replaced with a placeholder. A suite that
+  records a login, token refresh, or similar endpoint **will commit that response, request body, or
+  query — credentials included — unless every sensitive field is individually declared secret.**
+  Record only against synthetic test data regardless; `pact_secret` keeps a named field out of the
+  file, it doesn't make recording against real data safe in general.
 - **The probe is opt-in**, so volatility is guessed by default. The failure message above makes that
   self-diagnosing, but does not eliminate it.
 - **The probe assumes the provider is stable between two calls.** A value that changes on a schedule
