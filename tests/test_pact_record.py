@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from pytest_resttest import Suite, SuiteDefaults
 from pytest_resttest.models.http_types import ASGITarget
 from pytest_resttest.models.pact import PactMeta
+from pytest_resttest.test_types.http.json import HttpTestJsonBody
 from pytest_resttest.test_types.http.plain import HttpTestPlainBody
 from pytest_resttest.test_types.pact.models import PactContract
 
@@ -24,6 +25,12 @@ app = FastAPI()
 async def get_product(product_id: int) -> JSONResponse:
     """Return a product with a server-assigned id and a stable display hint."""
     return JSONResponse({"id": product_id, "name": "Widget", "display": "badge"})
+
+
+@app.post("/orders")
+async def create_order() -> JSONResponse:
+    """Accept an order. The test cares about what was sent, not what this returns."""
+    return JSONResponse({"id": 1, "status": "accepted"})
 
 
 def _suite(tests: list[Any]) -> Suite:
@@ -114,6 +121,35 @@ async def test_unannotated_test_records_nothing(tmp_path: Path) -> None:
     await _run(_suite([plain]), {"pact_record": True, "suite_dir": tmp_path})
 
     assert list(tmp_path.rglob("*.json")) == []
+
+
+@pytest.mark.asyncio
+async def test_record_captures_query_params(tmp_path: Path) -> None:
+    """The recorded request carries the query parameters actually sent, grouped by name."""
+    test = _product_test(query={"q": "widget", "tag": ["a", "b"]})
+    await _run(_suite([test]), {"pact_record": True, "suite_dir": tmp_path})
+
+    request = _contract(tmp_path).interactions[0].request
+    assert request.query == {"q": ["widget"], "tag": ["a", "b"]}
+
+
+@pytest.mark.asyncio
+async def test_record_captures_json_body(tmp_path: Path) -> None:
+    """The recorded request carries the JSON body actually sent."""
+    test = HttpTestJsonBody.model_validate(
+        {
+            "name": "create order",
+            "method": "POST",
+            "endpoint": "/orders",
+            "json": {"item": "widget", "quantity": 2},
+            "status": 200,
+            "pact": "contracts/orders.json",
+        }
+    )
+    await _run(_suite([test]), {"pact_record": True, "suite_dir": tmp_path})
+
+    request = _contract(tmp_path, "orders.json").interactions[0].request
+    assert request.body == {"item": "widget", "quantity": 2}
 
 
 _MUTABLE: dict[str, Any] = {"id": 1, "display": "badge"}

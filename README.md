@@ -875,6 +875,30 @@ Exact values are the default deliberately. For metadata endpoints the values *ar
 string". Rules 3 and 4 are heuristics and can be wrong in both directions — `pact_volatile` overrides
 them, and the probe replaces guessing with observation.
 
+#### What's recorded on the request side
+
+Alongside the response, a recorded interaction captures the request as it was actually sent:
+
+```json
+{
+  "method": "GET",
+  "path": "/products/1",
+  "query": { "q": ["widget"], "tag": ["a", "b"] },
+  "body": { "item": "widget", "quantity": 2 }
+}
+```
+
+- `query` groups parameters by name into an array of values, so a repeated parameter
+  (`?tag=a&tag=b`) is recorded as `"tag": ["a", "b"]` rather than only the last one.
+- `body` is the request body, decoded the same way a JSON response body is: `application/json`
+  content is recorded as the decoded object, other bodies (plain text, form fields) as sent.
+- A file upload's `files` payload is deliberately **not** recorded — it's a file handle, not
+  contract data.
+
+[`pact_volatile`](#testshttppact_volatile-optional) and the matcher heuristics above apply only to
+the **response** body. The request is recorded verbatim with no matching rules of its own, and
+verification never reads it back — it reissues the request from the suite's own live state.
+
 #### Contract file layout
 
 One file per suite; all of that suite's annotated interactions accumulate in it, keyed by test name.
@@ -895,9 +919,9 @@ tests/test_products.yaml
   self-diagnosing, but does not eliminate it.
 - **The probe assumes the provider is stable between two calls.** A value that changes on a schedule
   rather than per request can still be recorded as exact; `pact_volatile` is the remedy.
-- **Recorded request bodies are illustrative.** They are captured after templating, so they contain
-  concrete values from that run. This does not affect verification, which reissues the request from
-  the suite's own live state, but a recorded request is not replayable standalone.
+- **Recorded request query and body are illustrative.** They are captured after templating, so they
+  contain concrete values from that run. This does not affect verification, which reissues the
+  request from the suite's own live state, but a recorded request is not replayable standalone.
 
 ## Request Tracing (X-Grid)
 

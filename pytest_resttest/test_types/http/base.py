@@ -23,6 +23,39 @@ from pytest_resttest.models.suite import Suite
 from pytest_resttest.test_types.base import BaseTest
 
 
+def _recordable_query(request_args: dict[str, Any]) -> dict[str, list[str]] | None:
+    """
+    The query as recorded: parameter names mapped to their (possibly repeated) values.
+
+    ``request_args["params"]`` is httpx's flat ``list[tuple[str, str]]``, with one entry per value
+    for a repeated key. Grouping it back by name recovers the shape Pact's own request format uses.
+    """
+    params: list[tuple[str, str]] | None = request_args.get("params")
+    if not params:
+        return None
+
+    query: dict[str, list[str]] = {}
+    for key, value in params:
+        query.setdefault(key, []).append(value)
+    return query
+
+
+def _recordable_request_body(request_args: dict[str, Any]) -> Any | None:
+    """
+    The request body as recorded, or None when there is nothing JSON-serialisable to record.
+
+    ``files`` is deliberately skipped: an upload's payload is a file handle, not contract data.
+    """
+    if (content := request_args.get("content")) is not None:
+        if isinstance(content, bytes):
+            try:
+                return orjson.loads(content)
+            except orjson.JSONDecodeError:
+                return None
+        return content
+    return request_args.get("data")
+
+
 class HttpTestBase(BaseTest):
     """Represents a test, that is executed over HTTP."""
 
@@ -793,6 +826,8 @@ class HttpTestBase(BaseTest):
             PactRequest(
                 method=str(request_args.get("method", self.method)).upper(),
                 path=str(request_args.get("url", self.endpoint)),
+                query=_recordable_query(request_args),
+                body=_recordable_request_body(request_args),
             ),
             PactResponse(
                 status=resp.status_code,
